@@ -7,6 +7,7 @@ Gymlic is a Persian, right-to-left gym management SaaS for clubs, trainers, and 
 - Communicate in Persian unless the owner asks for another language. Explain changes and deployment steps in clear, practical terms.
 - For requested code changes, implement and verify the change end to end. Preserve existing user work and keep changes focused on the request.
 - Create a dedicated branch, commit and push the completed change, and open a pull request against the repository's current default branch unless the owner specifies another target.
+- Write GitHub descriptions in Persian, including pull request bodies and prefilled descriptions in comparison links.
 - Give the pull request a descriptive title and a complete description covering the user-visible changes, relevant tests and their outcomes, and deployment or database steps. For schema changes include the exact SQL in the description.
 - If a push, pull request, or description cannot be completed because of access or technical restrictions, report what succeeded, the specific blocker, and a practical way to finish. Do not claim that a pull request exists unless verified.
 - Explain which checks ran, which were not run, and any remaining limitations. GitHub checks and tests run locally are separate results.
