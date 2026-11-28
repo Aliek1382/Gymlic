@@ -30,6 +30,12 @@ final class Migrations
      */
     public const LIST = [
         [
+            'id' => 'progress-photos',
+            'file' => 'progress-photos-update.sql',
+            'title' => 'عکس‌های پیشرفت ورزشکار',
+            'check' => [['table', 'progress_photos']],
+        ],
+        [
             'id'    => 'notification-channels',
             'file'  => 'notification-channels-update.sql',
             'title' => 'ارسال اعلان‌ها با پیامک و ایمیل',
