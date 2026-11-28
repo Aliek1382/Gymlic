@@ -3,6 +3,7 @@
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProfile } from "@/features/authentication";
+import { ExerciseHistory } from "@/features/athletes/components/exercise-tracking";
 import { TrainingCalendar } from "@/features/athletes/components/training-calendar";
 import { useMeasurements } from "../hooks/use-measurements";
 import { getLatestKnownHeight } from "../utils/bmi";
@@ -62,6 +63,7 @@ export function ProgressPageContent({ athleteId }: { athleteId: string }) {
 
       <ProgressCharts entries={entries} />
 
+      <ExerciseHistory athleteId={athleteId} />
       <TrainingCalendar athleteId={athleteId} />
 
       <MeasurementLog
