@@ -1,7 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import { UsersRound } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ProgressPhotos } from "@/features/progress/components/progress-photos";
+import { useIsSuperAdmin } from "../hooks/use-admin-access";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -21,6 +26,8 @@ import { EmptyState } from "@/features/dashboard/components/shared/empty-state";
 import { SuspendToggle } from "@/features/admin/components/suspend-toggle";
 
 export function AdminAthletesPage() {
+  const isSuper = useIsSuperAdmin();
+  const [selected, setSelected] = useState<{ id: string; name: string } | null>(null);
   const { data } = useQuery({
     queryKey: ["admin", "athletes"],
     queryFn: async () => ({ rows: await listAdminProfiles("athlete") }),
@@ -104,7 +111,10 @@ export function AdminAthletesPage() {
                       )}
                     </TableCell>
                     <TableCell>
-                      <SuspendToggle userId={athlete.id} isSuspended={athlete.is_suspended} />
+                      <div className="flex flex-wrap gap-2">
+                        {isSuper && <Button variant="outline" size="sm" onClick={() => setSelected({ id: athlete.id, name })}>عکس‌های پیشرفت</Button>}
+                        <SuspendToggle userId={athlete.id} isSuspended={athlete.is_suspended} />
+                      </div>
                     </TableCell>
                   </TableRow>
                 );
@@ -113,6 +123,12 @@ export function AdminAthletesPage() {
           </Table>
         )}
       </Card>
+      <Dialog open={selected !== null} onOpenChange={(open) => { if (!open) setSelected(null); }}>
+        <DialogContent className="sm:max-w-3xl">
+          <DialogHeader><DialogTitle>عکس‌های پیشرفت {selected?.name}</DialogTitle></DialogHeader>
+          {selected && <ProgressPhotos athleteId={selected.id} canEdit admin />}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
