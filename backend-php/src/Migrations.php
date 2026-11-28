@@ -333,6 +333,12 @@ final class Migrations
                 ['column', 'trainer_payment_requests', 'purchase_kind'], ['column', 'trainer_payment_requests', 'from_price_toman'],
             ],
         ],
+        [
+            'id' => 'exercise-logs',
+            'file' => 'exercise-logs-update.sql',
+            'title' => 'ثبت ست‌ها و اجرای حرکات ورزشکار',
+            'check' => [['table', 'exercise_logs']],
+        ],
     ];
 
     /**

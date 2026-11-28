@@ -75,6 +75,7 @@ use Gymlic\Controllers\TrainerDiscountController;
 use Gymlic\Controllers\TrainerGiftController;
 use Gymlic\Controllers\TrainerController;
 use Gymlic\Controllers\WorkoutLogController;
+use Gymlic\Controllers\ExerciseLogController;
 use Gymlic\Controllers\HealthController;
 use Gymlic\Controllers\InvitationController;
 use Gymlic\Controllers\NoteController;
@@ -269,6 +270,8 @@ $router->post('/plans/nutrition/{id}/meals/{mealId}/items', fn (array $p) => Nut
 $router->patch('/plans/nutrition/{id}/meals/{mealId}/items/{itemId}', fn (array $p) => NutritionPlanBuilderController::updateItem($p));
 $router->delete('/plans/nutrition/{id}/meals/{mealId}/items/{itemId}', fn (array $p) => NutritionPlanBuilderController::deleteItem($p));
 
+$router->get('/athletes/{id}/exercise-logs', fn (array $p) => ExerciseLogController::list($p));
+$router->put('/workout-assignments/{id}/exercise-log', fn (array $p) => ExerciseLogController::save($p));
 $router->get('/workout-day-logs', fn () => WorkoutLogController::list());
 $router->post('/workout-day-logs', fn () => WorkoutLogController::create());
 $router->delete('/workout-day-logs/{id}', fn (array $p) => WorkoutLogController::remove($p));

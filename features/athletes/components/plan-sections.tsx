@@ -11,6 +11,7 @@ import { toPersianDigits } from "@/lib/persian";
 import { cn } from "@/lib/utils";
 import { useToggleWorkoutDay } from "../hooks/use-toggle-workout-day";
 import { useWorkoutDayLogs } from "../hooks/use-workout-day-logs";
+import { ExerciseTracking } from "./exercise-tracking";
 import { NutritionPlanSections } from "./nutrition-plan-sections";
 import { StructuredNutritionSections } from "./structured-nutrition-sections";
 import {
@@ -163,7 +164,10 @@ function PlanSection({
   section,
   isToday,
   tick,
+  trackingPlan, sectionIndex,
 }: {
+  trackingPlan?: string;
+  sectionIndex: number;
   section: ParsedSection;
   isToday: boolean;
   tick: DayTick | null;
@@ -239,7 +243,14 @@ function PlanSection({
             );
           }
           number += 1;
-          return <ExerciseRow key={rowIndex} row={row} index={number} />;
+          return <div key={rowIndex}>
+            <ExerciseRow row={row} index={number} />
+            {trackingPlan && row.moves.map((move, i) => {
+              const key = move.exerciseId ?? move.name.trim().normalize();
+              const slot = move.entryId ?? [sectionIndex, rowIndex, i, key].join("/");
+              return <ExerciseTracking key={slot} planId={trackingPlan} slot={slot} exerciseKey={key} name={move.name} />;
+            })}
+          </div>;
         })}
       </div>
     </section>
@@ -344,6 +355,8 @@ function WorkoutPlanSections({
       {sections.map((section, index) => (
         <PlanSection
           key={index}
+          trackingPlan={ticksEnabled ? planId : undefined}
+          sectionIndex={index}
           section={section}
           isToday={today !== null && headingWeekday(section.heading) === today}
           tick={tickFor(section.heading)}
