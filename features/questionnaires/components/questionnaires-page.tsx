@@ -19,6 +19,7 @@ import { useQuestionnaires } from "../hooks/use-questionnaires";
 import { useSetQuestionnaireActive } from "../hooks/use-set-questionnaire-active";
 import type { Questionnaire } from "../types/questionnaire-types";
 import { AssignQuestionnaireDialog } from "./assign-questionnaire-dialog";
+import { WeeklyCheckins } from "./weekly-checkins";
 import { MyQuestionnairesPage } from "./my-questionnaires-page";
 import { PendingQuestionnaireInvoices } from "./pending-questionnaire-invoices";
 import { QuestionnaireAnalysisDialog } from "./questionnaire-analysis-dialog";
@@ -31,6 +32,7 @@ export function QuestionnairesPage() {
   return (
     <RoleGate allow={["trainer", "athlete"]}>
       {context?.accountType === "athlete" ? <MyQuestionnairesPage /> : <TrainerQuestionnaires />}
+      {context && <WeeklyCheckins trainer={context.accountType === "trainer"} userId={context.userId} />}
     </RoleGate>
   );
 }

@@ -86,6 +86,7 @@ use Gymlic\Controllers\ProgressController;
 use Gymlic\Controllers\ProgressPhotoController;
 use Gymlic\Controllers\PushController;
 use Gymlic\Controllers\QuestionnaireController;
+use Gymlic\Controllers\WeeklyCheckinController;
 use Gymlic\Controllers\SecurityController;
 use Gymlic\Controllers\SettingsController;
 use Gymlic\Controllers\StorageController;
@@ -222,6 +223,9 @@ $router->patch('/supplement-plans/{id}', fn (array $p) => SupplementController::
 $router->delete('/supplement-plans/{id}', fn (array $p) => SupplementController::delete($p));
 
 // Static paths before {id}: 'mine' and 'responses' must not be read as ids.
+$router->get('/questionnaires/weekly', fn () => WeeklyCheckinController::overview());
+$router->put('/questionnaires/weekly/{id}/settings', fn (array $p) => WeeklyCheckinController::configure($p));
+$router->post('/questionnaires/weekly/{id}/answer', fn (array $p) => WeeklyCheckinController::answer($p));
 $router->post('/questionnaires', fn () => QuestionnaireController::create());
 $router->get('/questionnaires', fn () => QuestionnaireController::list());
 $router->get('/questionnaires/mine', fn () => QuestionnaireController::listMine());

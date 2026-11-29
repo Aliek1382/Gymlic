@@ -339,6 +339,11 @@ final class Migrations
             'title' => 'ثبت ست‌ها و اجرای حرکات ورزشکار',
             'check' => [['table', 'exercise_logs']],
         ],
+        [
+            'id' => 'weekly-checkins', 'file' => 'weekly-checkins-update.sql',
+            'title' => 'چک‌این هفتگی ورزشکاران',
+            'check' => [['table', 'weekly_checkin_settings'], ['table', 'weekly_checkin_answers']],
+        ],
     ];
 
     /**
