@@ -21,6 +21,7 @@ import { nutritionPlanMealsKey } from "../hooks/use-nutrition-plan-meals";
 import { workoutPlanDaysKey } from "../hooks/use-workout-plan-days";
 import { PlanComments } from "./plan-comments";
 import { PlanPrintArea } from "./plan-print-area";
+import { NutritionTracking } from "./nutrition-tracking";
 import { PlanSections } from "./plan-sections";
 import type { PlanKind } from "../types/athlete-types";
 import type { NutritionPlanMeal } from "../types/nutrition-plan-builder-types";
@@ -122,6 +123,9 @@ export function MyPlanList({
                 dayLogging={kind === "workout"}
                 builderMode={plan.builderMode}
               />
+            )}
+            {kind === "nutrition" && plan.id === latestPlanId && !plan.locked && (
+              <NutritionTracking planId={plan.id} viewerId={currentUserId} />
             )}
             <div className="flex flex-wrap items-center gap-2">
               {plan.id === latestPlanId && (
