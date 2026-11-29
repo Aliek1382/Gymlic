@@ -41,6 +41,7 @@ use Gymlic\DeliveryDispatcher;
 use Gymlic\ExpiryAlerts;
 use Gymlic\Trash;
 use Gymlic\WeeklyReport;
+use Gymlic\Controllers\WeeklyCheckinController;
 
 const BATCH = 50;
 
@@ -73,6 +74,7 @@ Trash::purgeIfDue($pdo);
 $expiry = ExpiryAlerts::sendIfDue($pdo);
 // And the trainers' coming birthdays, for the gift code.
 $birthdays = BirthdayAlerts::sendIfDue($pdo);
+WeeklyCheckinController::notifyDue($pdo);
 
 $summary = "broadcasts: {$broadcasts}, deliveries sent: {$ok}, failed: {$bad}" . ($weekly !== null ? ", {$weekly}" : '') . ($expiry !== null ? ", {$expiry}" : '') . ($birthdays !== null ? ", {$birthdays}" : '');
 CronHeartbeat::record('notification-dispatch', $summary);
