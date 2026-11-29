@@ -60,6 +60,7 @@ use Gymlic\Controllers\TiersController;
 use Gymlic\Controllers\InvoiceClaimController;
 use Gymlic\Controllers\InvoiceController;
 use Gymlic\Controllers\NutritionPlanBuilderController;
+use Gymlic\Controllers\NutritionTrackingController;
 use Gymlic\Controllers\PagesController;
 use Gymlic\Controllers\PlanAccountsController;
 use Gymlic\Controllers\PlanController;
@@ -266,6 +267,10 @@ $router->delete('/plans/workout/{id}/days/{dayId}/exercises/{exId}', fn (array $
 $router->post('/plans/workout/{id}/days/{dayId}/copy', fn (array $p) => WorkoutPlanBuilderController::copyDay($p));
 $router->post('/plans/workout/{id}/weeks/{weekNumber}/copy', fn (array $p) => WorkoutPlanBuilderController::copyWeek($p));
 
+$router->get('/plans/nutrition/{id}/tracking', fn (array $p) => NutritionTrackingController::athlete($p));
+$router->get('/athletes/{id}/nutrition-tracking', fn (array $p) => NutritionTrackingController::trainer($p));
+$router->put('/plans/nutrition/{id}/tracking/{meal}/log', fn (array $p) => NutritionTrackingController::log($p));
+$router->put('/plans/nutrition/{id}/tracking/{meal}/reminder', fn (array $p) => NutritionTrackingController::reminder($p));
 $router->get('/plans/nutrition/{id}/meals', fn (array $p) => NutritionPlanBuilderController::listMeals($p));
 $router->post('/plans/nutrition/{id}/meals', fn (array $p) => NutritionPlanBuilderController::createMeal($p));
 $router->patch('/plans/nutrition/{id}/meals/{mealId}', fn (array $p) => NutritionPlanBuilderController::updateMeal($p));

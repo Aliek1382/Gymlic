@@ -260,6 +260,11 @@ final class Templates
         ],
 
         // ---- reminders (sent by the cron jobs)
+        'nutrition_meal_reminder' => [
+            'group' => 'coaching', 'label' => 'یادآوری وعدهٔ غذایی', 'to' => 'ورزشکار',
+            'title' => 'یادآوری وعدهٔ غذایی', 'body' => 'زمان وعدهٔ «{meal}» رسیده است.',
+            'vars' => ['meal' => 'نام وعده'],
+        ],
         'calendar_reminder' => [
             'group' => 'reminders', 'label' => 'یادآوری رویداد تقویم', 'to' => 'مربی',
             'title' => 'یادآوری: {title}', 'body' => '{details}',

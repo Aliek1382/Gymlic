@@ -52,7 +52,7 @@ final class Features
             'routes'      => [
                 '#^/plans/nutrition(/|$)#',
                 '#^/library/foods(/|$)#',
-                '#^/athletes/[^/]+/nutrition-goal$#',
+                '#^/athletes/[^/]+/(?:nutrition-goal|nutrition-tracking)$#',
             ],
         ],
         'supplements' => [

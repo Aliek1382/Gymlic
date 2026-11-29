@@ -344,6 +344,11 @@ final class Migrations
             'title' => 'چک‌این هفتگی ورزشکاران',
             'check' => [['table', 'weekly_checkin_settings'], ['table', 'weekly_checkin_answers']],
         ],
+        [
+            'id' => 'nutrition-tracking', 'file' => 'nutrition-tracking-update.sql',
+            'title' => 'ثبت وعده‌ها و یادآوری تغذیه',
+            'check' => [['table', 'nutrition_meal_logs'], ['table', 'nutrition_meal_reminders']],
+        ],
     ];
 
     /**
