@@ -75,7 +75,7 @@ function WeeklyRow({ peer, trainer, week, refresh }: {
 export function WeeklyCheckins({ trainer, userId }: { trainer: boolean; userId: string }) {
   const client = useQueryClient();
   const queryKey = ["weekly-checkins", userId, trainer];
-  const query = useQuery({ queryKey, queryFn: () => api.get<Overview>("/questionnaires/weekly") });
+  const query = useQuery({ queryKey, queryFn: () => api.get<Overview>("/questionnaires/weekly"), staleTime: 0, refetchOnWindowFocus: true });
   if (query.isError) return <p className="text-sm text-destructive">دریافت چک‌این هفتگی انجام نشد. <button onClick={() => void query.refetch()}>تلاش دوباره</button></p>;
   if (!query.data?.available || !query.data.items.length) return null;
   const { week, items } = query.data;
