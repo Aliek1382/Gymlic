@@ -76,6 +76,7 @@ use Gymlic\Controllers\TrainerDiscountController;
 use Gymlic\Controllers\TrainerGiftController;
 use Gymlic\Controllers\TrainerController;
 use Gymlic\Controllers\WorkoutLogController;
+use Gymlic\Controllers\WorkoutReminderController;
 use Gymlic\Controllers\ExerciseLogController;
 use Gymlic\Controllers\HealthController;
 use Gymlic\Controllers\InvitationController;
@@ -257,6 +258,8 @@ $router->get('/plans/{kind}/{id}', fn (array $p) => PlanController::get($p));
 $router->post('/plans/{kind}/{id}/complete', fn (array $p) => PlanController::complete($p));
 $router->delete('/plans/{kind}/{id}', fn (array $p) => PlanController::remove($p));
 
+$router->get('/plans/workout/reminder/settings', fn () => WorkoutReminderController::get());
+$router->put('/plans/workout/reminder/settings', fn () => WorkoutReminderController::save());
 $router->get('/plans/workout/{id}/days', fn (array $p) => WorkoutPlanBuilderController::listDays($p));
 $router->post('/plans/workout/{id}/days', fn (array $p) => WorkoutPlanBuilderController::createDay($p));
 $router->put('/plans/workout/{id}/days/{dayId}', fn (array $p) => WorkoutPlanBuilderController::updateDay($p));

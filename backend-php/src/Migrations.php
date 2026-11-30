@@ -349,6 +349,11 @@ final class Migrations
             'title' => 'ثبت وعده‌ها و یادآوری تغذیه',
             'check' => [['table', 'nutrition_meal_logs'], ['table', 'nutrition_meal_reminders']],
         ],
+        [
+            'id' => 'workout-reminders', 'file' => 'workout-reminders-update.sql',
+            'title' => 'یادآور برنامهٔ تمرینی',
+            'check' => [['table', 'workout_reminders']],
+        ],
     ];
 
     /**
