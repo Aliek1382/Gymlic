@@ -12,6 +12,7 @@ export function useUpdateMeasurement(athleteId: string) {
     mutationFn: ({ id, input }: { id: string; input: MeasurementInput }) =>
       updateMeasurement(id, input),
     onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["progress", "goals", athleteId] });
       queryClient.invalidateQueries({
         queryKey: ["progress", "measurements", athleteId],
       });

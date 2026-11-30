@@ -354,6 +354,11 @@ final class Migrations
             'title' => 'یادآور برنامهٔ تمرینی',
             'check' => [['table', 'workout_reminders']],
         ],
+        [
+            'id' => 'progress-goals', 'file' => 'progress-goals-update.sql',
+            'title' => 'هدف‌گذاری پیشرفت ورزشکار',
+            'check' => [['table', 'progress_goals']],
+        ],
     ];
 
     /**
