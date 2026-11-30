@@ -360,6 +360,11 @@ final class Migrations
             'check' => [['table', 'progress_goals']],
         ],
         [
+            'id' => 'learning-hub', 'file' => 'learning-hub-update.sql',
+            'title' => 'آموزش و نکته',
+            'check' => [['table', 'learning_articles'], ['table', 'learning_assets']],
+        ],
+        [
             'id' => 'weekly-checkin-schedule', 'file' => 'weekly-checkin-schedule-update.sql',
             'title' => 'زمان‌بندی چک‌این هفتگی',
             'check' => [['column', 'weekly_checkin_settings', 'send_day'], ['column', 'weekly_checkin_settings', 'send_time']],

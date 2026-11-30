@@ -138,7 +138,7 @@ export function startPersistingQueries(
         tokenHash: await hashToken(token),
         savedAt: Date.now(),
         state: dehydrate(queryClient, {
-          shouldDehydrateQuery: (query) => query.state.status === "success",
+          shouldDehydrateQuery: (query) => query.state.status === "success" && query.meta?.persist !== false,
         }),
       };
       // The session may have ended while hashing; don't resurrect its data.

@@ -257,3 +257,23 @@
     break-inside: avoid;
   }
 }
+
+.learning-prose {
+  overflow-wrap: anywhere;
+  line-height: 1.95;
+}
+.learning-prose > * + *, .learning-prose .tiptap > * + * { margin-block-start: 0.8rem; }
+.learning-prose h2 { font-size: 1.35rem; font-weight: 750; }
+.learning-prose h3 { font-size: 1.15rem; font-weight: 700; }
+.learning-prose h4 { font-size: 1rem; font-weight: 700; }
+.learning-prose ul, .learning-prose ol { padding-inline-start: 1.5rem; }
+.learning-prose ul { list-style-type: disc; }
+.learning-prose ol { list-style-type: decimal; }
+.learning-prose blockquote { border-inline-start: 3px solid var(--primary); padding-inline-start: 1rem; color: var(--muted-foreground); }
+.learning-prose a:not([data-slot="button"]) { color: var(--primary); text-decoration: underline; text-underline-offset: 0.2em; }
+.learning-prose code { background: var(--muted); border-radius: 0.25rem; padding-inline: 0.25rem; }
+.learning-prose .tiptap { min-height: 11rem; outline: none; }
+.learning-prose .tableWrapper { overflow-x: auto; }
+.learning-prose table { width: 100%; border-collapse: collapse; }
+.learning-prose th, .learning-prose td { min-width: 5rem; border: 1px solid var(--border); padding: 0.4rem; vertical-align: top; }
+.learning-prose th { background: var(--muted); font-weight: 700; }
