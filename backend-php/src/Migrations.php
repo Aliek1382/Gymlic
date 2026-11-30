@@ -350,6 +350,11 @@ final class Migrations
             'check' => [['table', 'nutrition_meal_logs'], ['table', 'nutrition_meal_reminders']],
         ],
         [
+            'id' => 'workout-reminders', 'file' => 'workout-reminders-update.sql',
+            'title' => 'یادآور برنامهٔ تمرینی',
+            'check' => [['table', 'workout_reminders']],
+        ],
+        [
             'id' => 'progress-goals', 'file' => 'progress-goals-update.sql',
             'title' => 'هدف‌گذاری پیشرفت ورزشکار',
             'check' => [['table', 'progress_goals']],
