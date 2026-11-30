@@ -67,7 +67,7 @@ export function ProgressPageContent({ athleteId }: { athleteId: string }) {
 
       <ProgressCharts entries={entries} />
 
-      {profile.data?.accountType === "trainer" && (
+      {profile.data && (profile.data.accountType === "trainer" || profile.data.id === athleteId) && (
         <NutritionTracking key={athleteId} athleteId={athleteId} viewerId={profile.data.id} />
       )}
       <ExerciseHistory athleteId={athleteId} />

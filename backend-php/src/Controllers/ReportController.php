@@ -10,6 +10,8 @@ use Gymlic\Database;
 use Gymlic\Jalali;
 use Gymlic\Limits;
 use Gymlic\Response;
+use Gymlic\TrainingAdherence;
+use Gymlic\TrainingWeek;
 
 /**
  * Trainer-side analytics. All read-only. Each section needs a report level
@@ -158,63 +160,28 @@ final class ReportController
         Response::ok(['items' => Cast::rows($stmt->fetchAll(), [], ['completed_count'])]);
     }
 
-    /**
-     * The raw material for weekly adherence: each athlete's current active
-     * plan and their ticks since `from`. A plan's training days are headings
-     * inside its free-text description, and the client already parses those
-     * for the athlete's own screen — returning the description keeps one
-     * parser rather than a second one here that could drift from it.
-     */
     public static function weeklyAdherence(): void
     {
         $user = Auth::requireUser();
         Limits::requireReport($user, 'full', 'پایبندی هفتگی');
-        $from = $_GET['from'] ?? date('Y-m-d', strtotime('-7 days'));
         $pdo = Database::connection();
-
-        // The whole roster, so an athlete with no active plan still appears
-        // in the report (measured against zero sessions) rather than vanishing.
-        $athletes = $pdo->prepare(
-            "SELECT ta.athlete_id, p.first_name, p.last_name
-             FROM trainer_athletes ta
-             JOIN profiles p ON p.id = ta.athlete_id
-             WHERE ta.trainer_id = :trainer_id AND ta.status = 'active'
-             ORDER BY ta.created_at DESC"
-        );
-        $athletes->execute(['trainer_id' => $user['id']]);
-
-        $plans = $pdo->prepare(
-            "SELECT a.id, a.athlete_id, a.description, p.first_name, p.last_name
-             FROM workout_assignments a
-             JOIN profiles p ON p.id = a.athlete_id
-             JOIN trainer_athletes ta
-               ON ta.athlete_id = a.athlete_id AND ta.trainer_id = a.trainer_id AND ta.status = 'active'
-             WHERE a.trainer_id = :trainer_id AND a.is_template = 0 AND a.status = 'active'
-             ORDER BY a.assigned_at DESC"
-        );
-        $plans->execute(['trainer_id' => $user['id']]);
-
-        // The athlete's own screen ticks against their most recent active
-        // plan, so adherence is measured against that same one.
-        $planByAthlete = [];
-        foreach ($plans->fetchAll() as $row) {
-            $planByAthlete[$row['athlete_id']] ??= $row;
+        $athletes = $pdo->prepare("SELECT ta.athlete_id,p.first_name,p.last_name FROM trainer_athletes ta
+            JOIN profiles p ON p.id=ta.athlete_id WHERE ta.trainer_id=? AND ta.status='active' ORDER BY ta.created_at DESC");
+        $athletes->execute([$user['id']]);
+        $plans = TrainingAdherence::trainerPlans($pdo, $user['id']);
+        $from = TrainingWeek::shift(TrainingWeek::weekStart(TrainingWeek::today()), -11);
+        $logs = TrainingAdherence::trainerLogs($pdo, $user['id'], $from);
+        $summary = TrainingAdherence::summary($pdo, $plans, $logs);
+        $rows = $athletes->fetchAll();
+        $dates = [];
+        foreach ($logs as $log) {
+            $dates[$log['athlete_id']][] = $log['completed_on'];
         }
+        $streaks = array_map(static fn (array $days): int => TrainingWeek::streak($days), $dates);
 
-        $logs = $pdo->prepare(
-            'SELECT l.athlete_id, l.assignment_id, l.day_key, l.completed_on
-             FROM workout_day_logs l
-             JOIN trainer_athletes ta
-               ON ta.athlete_id = l.athlete_id AND ta.trainer_id = :trainer_id AND ta.status = \'active\'
-             WHERE l.completed_on >= :from'
-        );
-        $logs->execute(['trainer_id' => $user['id'], 'from' => $from]);
-
-        Response::ok([
-            'athletes' => $athletes->fetchAll(),
-            'plans'    => array_values($planByAthlete),
-            'logs'     => $logs->fetchAll(),
-        ]);
+        // Leave the raw fields available for an older static frontend during deployment.
+        $legacyPlans = array_map(static fn (array $plan): array => array_intersect_key($plan, array_flip(['id','athlete_id','description'])), $plans);
+        Response::ok(['athletes' => $rows, 'plans' => array_values($legacyPlans), 'logs' => $logs, 'summary' => (object)$summary, 'streaks' => (object)$streaks]);
     }
 
     public static function completionRates(): void

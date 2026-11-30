@@ -359,6 +359,21 @@ final class Migrations
             'title' => 'هدف‌گذاری پیشرفت ورزشکار',
             'check' => [['table', 'progress_goals']],
         ],
+        [
+            'id' => 'weekly-checkin-schedule', 'file' => 'weekly-checkin-schedule-update.sql',
+            'title' => 'زمان‌بندی چک‌این هفتگی',
+            'check' => [['column', 'weekly_checkin_settings', 'send_day'], ['column', 'weekly_checkin_settings', 'send_time']],
+        ],
+        [
+            'id' => 'nutrition-meal-history', 'file' => 'nutrition-meal-history-update.sql',
+            'title' => 'حفظ نام وعده در سابقهٔ تغذیه',
+            'check' => [['column', 'nutrition_meal_logs', 'meal_name']],
+        ],
+        [
+            'id' => 'exercise-history-links', 'file' => 'exercise-history-links-update.sql',
+            'title' => 'اتصال سابقهٔ حرکات تمرینی',
+            'check' => [['table', 'exercise_history_links']],
+        ],
     ];
 
     /**

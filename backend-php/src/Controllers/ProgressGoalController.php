@@ -6,6 +6,7 @@ namespace Gymlic\Controllers;
 use Gymlic\Acl;
 use Gymlic\Auth;
 use Gymlic\Database;
+use Gymlic\ExerciseHistoryLinks;
 use Gymlic\Limits;
 use Gymlic\Response;
 use Gymlic\TrainingWeek;
@@ -46,11 +47,13 @@ final class ProgressGoalController
         $stmt = $pdo->prepare('SELECT exercise_key, exercise_name, performed_on, actual_sets FROM exercise_logs
             WHERE athlete_id=? AND performed_on<=? ORDER BY performed_on, assignment_id, slot_key');
         $stmt->execute([$athleteId, TrainingWeek::today()]);
+        $links = ExerciseHistoryLinks::forAthlete($pdo, $athleteId);
         $exercises = [];
         foreach ($stmt->fetchAll() as $row) {
             foreach (json_decode($row['actual_sets'], true) ?? [] as $set) {
-                $key = $row['exercise_key'];
-                $exercises[$key]['name'] = $row['exercise_name'];
+                $link = $links[$row['exercise_key']] ?? null;
+                $key = $link['id'] ?? $row['exercise_key'];
+                $exercises[$key]['name'] = $link['name'] ?? $row['exercise_name'];
                 $exercises[$key]['sets'][$set['reps']][] = ['on' => $row['performed_on'], 'value' => (float)$set['kg']];
             }
         }
@@ -65,14 +68,17 @@ final class ProgressGoalController
         return $stmt->fetchAll();
     }
 
-    private static function state(array $goal, array $measurements, array $exercises): array
+    private static function state(array $goal, array $measurements, array $exercises, array $links): array
     {
         $baseline = $goal['baseline'] !== null ? (float)$goal['baseline'] : null;
         $target = (float)$goal['target'];
         $current = null;
 
         if ($goal['metric'] === 'performance') {
-            foreach ($exercises[$goal['exercise_key']]['sets'][$goal['reps']] ?? [] as $set) {
+            $link = $links[$goal['exercise_key']] ?? null;
+            $key = $link['id'] ?? $goal['exercise_key'];
+            $goal['exercise_name'] = $link['name'] ?? $goal['exercise_name'];
+            foreach ($exercises[$key]['sets'][$goal['reps']] ?? [] as $set) {
                 if ($set['on'] >= $goal['started_on']) {
                     $baseline ??= $set['value'];
                     $current = max($current ?? 0, $set['value']);
@@ -120,12 +126,13 @@ final class ProgressGoalController
         $stmt->execute([$id]);
         $exercises = self::exerciseSets($pdo, $id);
         $measurements = self::measurements($pdo, $id);
+        $links = ExerciseHistoryLinks::forAthlete($pdo, $id);
         $choices = [];
         foreach ($exercises as $key => $exercise) {
             $choices[] = ['key' => (string)$key, 'name' => $exercise['name']];
         }
         Response::ok(['available' => true, 'today' => TrainingWeek::today(), 'exercises' => $choices,
-            'items' => array_map(static fn (array $goal) => self::state($goal, $measurements, $exercises), $stmt->fetchAll())]);
+            'items' => array_map(static fn (array $goal) => self::state($goal, $measurements, $exercises, $links), $stmt->fetchAll())]);
     }
 
     private static function target(array $data, string $metric): ?float

@@ -26,7 +26,7 @@ const plans = [
   "دوشنبه، کل بدن:\nx\nدوشنبه,پا:\ny",
   "Day 1:\nx\nشنبه\nno colon",
 ];
-const js = plans.map((d) => parsePlanDescription(d).filter((s) => s.heading !== null).length);
+const js = plans.map((d) => new Set(parsePlanDescription(d).flatMap((s) => s.heading ? [s.heading] : [])).size);
 
 const today = "2026-10-01";
 const now = new Date(`${today}T12:00:00`);

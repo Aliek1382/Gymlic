@@ -7,6 +7,8 @@ use Gymlic\Acl;
 use Gymlic\Auth;
 use Gymlic\Database;
 use Gymlic\Response;
+use Gymlic\TrainingAdherence;
+use Gymlic\TrainingWeek;
 use Gymlic\Uuid;
 use Gymlic\Validate;
 
@@ -43,6 +45,26 @@ final class WorkoutLogController
         $stmt->execute(array_merge($ids, [$from]));
 
         Response::ok(['items' => $stmt->fetchAll()]);
+    }
+
+    public static function weekly(): void
+    {
+        $user = Auth::requireUser();
+        $pdo = Database::connection();
+        $stmt = $pdo->prepare("SELECT * FROM workout_assignments WHERE athlete_id=? AND status='active'
+            AND is_template=0 ORDER BY assigned_at DESC,id DESC LIMIT 1");
+        $stmt->execute([$user['id']]);
+        $plan = $stmt->fetch();
+        if (!$plan || InvoiceController::isLocked('workout_plan', $plan['id'])) {
+            Response::ok(['summary' => null]);
+            return;
+        }
+        $today = TrainingWeek::today();
+        $stmt = $pdo->prepare('SELECT id,athlete_id,assignment_id,day_key,completed_on FROM workout_day_logs
+            WHERE athlete_id=? AND assignment_id=? AND completed_on BETWEEN ? AND ?');
+        $stmt->execute([$user['id'], $plan['id'], TrainingWeek::weekStart($today), $today]);
+        $summary = TrainingAdherence::summary($pdo, [$plan], $stmt->fetchAll(), $today);
+        Response::ok(['summary' => $summary[$user['id']]]);
     }
 
     public static function create(): void

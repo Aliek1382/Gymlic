@@ -9,10 +9,9 @@ import { toPersianDigits } from "@/lib/persian";
 import {
   STREAK_MIN_SESSIONS,
   computeWeekStreak,
-  parsePlanDescription,
   useTrainingHistory,
-  useWorkoutDayLogs,
 } from "@/features/athletes";
+import { useWeeklyWorkout } from "@/features/athletes/hooks/use-weekly-workout";
 import type { AthletePlanSummary } from "../../types/dashboard-types";
 
 // Matches the window the trainer's per-athlete calendar and the athlete's own
@@ -31,7 +30,7 @@ export function StreakCard({
   todaysWorkout: AthletePlanSummary | null;
 }) {
   const history = useTrainingHistory(athleteId, STREAK_WEEKS);
-  const weekLogs = useWorkoutDayLogs(Boolean(todaysWorkout));
+  const weekly = useWeeklyWorkout(Boolean(todaysWorkout));
 
   if (history.isLoading) {
     return <Skeleton className="h-28 w-full rounded-2xl" />;
@@ -39,22 +38,9 @@ export function StreakCard({
 
   const streak = computeWeekStreak(history.data ?? []);
 
-  // Only headed sections are tickable — the heading is the day's key, same
-  // rule the plan card itself ticks against.
-  const sessionsPerWeek = todaysWorkout
-    ? parsePlanDescription(todaysWorkout.description).filter(
-        (section) => section.heading !== null
-      ).length
-    : 0;
-  const hasGoal = sessionsPerWeek > 0;
-  const doneThisWeek = todaysWorkout
-    ? new Set(
-        (weekLogs.data ?? [])
-          .filter((log) => log.assignmentId === todaysWorkout.id)
-          .map((log) => log.dayKey)
-      ).size
-    : 0;
-  const percent = hasGoal ? Math.round((doneThisWeek / sessionsPerWeek) * 100) : 0;
+  const sessionsPerWeek = weekly.data?.sessionsPerWeek ?? 0;
+  const doneThisWeek = weekly.data?.doneThisWeek ?? 0;
+  const percent = weekly.data?.percent ?? 0;
 
   return (
     <Card className="gap-4 py-5">
@@ -83,13 +69,13 @@ export function StreakCard({
           </p>
         )}
 
-        {hasGoal && (
+        {sessionsPerWeek > 0 && (
           <div className="space-y-1.5">
             <p className="text-xs text-muted-foreground">
               {toPersianDigits(doneThisWeek)} از {toPersianDigits(sessionsPerWeek)}{" "}
               جلسه‌ی این هفته
             </p>
-            <Progress value={Math.min(100, percent)} />
+            <Progress value={percent} aria-label="پایبندی تمرین این هفته" />
           </div>
         )}
       </div>

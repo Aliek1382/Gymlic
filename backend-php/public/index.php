@@ -283,8 +283,11 @@ $router->post('/plans/nutrition/{id}/meals/{mealId}/items', fn (array $p) => Nut
 $router->patch('/plans/nutrition/{id}/meals/{mealId}/items/{itemId}', fn (array $p) => NutritionPlanBuilderController::updateItem($p));
 $router->delete('/plans/nutrition/{id}/meals/{mealId}/items/{itemId}', fn (array $p) => NutritionPlanBuilderController::deleteItem($p));
 
+$router->get('/athletes/{id}/exercise-history-links', fn (array $p) => ExerciseLogController::linkCandidates($p));
+$router->put('/athletes/{id}/exercise-history-links', fn (array $p) => ExerciseLogController::linkHistory($p));
 $router->get('/athletes/{id}/exercise-logs', fn (array $p) => ExerciseLogController::list($p));
 $router->put('/workout-assignments/{id}/exercise-log', fn (array $p) => ExerciseLogController::save($p));
+$router->get('/workout-day-logs/weekly', fn () => WorkoutLogController::weekly());
 $router->get('/workout-day-logs', fn () => WorkoutLogController::list());
 $router->post('/workout-day-logs', fn () => WorkoutLogController::create());
 $router->delete('/workout-day-logs/{id}', fn (array $p) => WorkoutLogController::remove($p));

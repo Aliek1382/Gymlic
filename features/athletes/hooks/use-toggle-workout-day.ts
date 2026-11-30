@@ -28,7 +28,8 @@ export function useToggleWorkoutDay(assignmentId: string) {
         : logWorkoutDay(assignmentId, dayKey, toDateKey(new Date())),
     onSuccess: (result) => {
       if (notifyIfQueued(result)) return;
-      queryClient.invalidateQueries({ queryKey: ["athletes", "day-logs", weekStart] });
+      void queryClient.invalidateQueries({ queryKey: ["athletes", "weekly-workout"] });
+      void queryClient.invalidateQueries({ queryKey: ["athletes", "day-logs", weekStart] });
     },
   });
 }

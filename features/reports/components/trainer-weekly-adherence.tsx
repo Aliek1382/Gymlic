@@ -58,7 +58,7 @@ function AthleteRow({ athlete }: { athlete: AthleteWeeklyAdherence }) {
           </>
         ) : (
           <p className="text-xs text-muted-foreground">
-            برنامه‌ی تمرینی فعالی ندارد.
+            {athlete.hasActivePlan ? "برای این هفته جلسه‌ای در برنامه نیست." : "برنامهٔ تمرینی فعالی ندارد."}
           </p>
         )}
       </div>
