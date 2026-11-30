@@ -92,7 +92,7 @@ final class PlanController
         $stmt = Database::connection()->prepare(
             "SELECT " . self::columns($params['kind']) . " FROM {$table}
              WHERE athlete_id = :athlete_id AND status <> 'draft' AND is_template = 0
-             ORDER BY assigned_at DESC"
+             ORDER BY assigned_at DESC, id DESC"
         );
         $stmt->execute(['athlete_id' => $user['id']]);
 

@@ -43,6 +43,7 @@ use Gymlic\Trash;
 use Gymlic\WeeklyReport;
 use Gymlic\Controllers\WeeklyCheckinController;
 use Gymlic\Controllers\NutritionTrackingController;
+use Gymlic\Controllers\WorkoutReminderController;
 
 const BATCH = 50;
 
@@ -77,6 +78,7 @@ $expiry = ExpiryAlerts::sendIfDue($pdo);
 $birthdays = BirthdayAlerts::sendIfDue($pdo);
 WeeklyCheckinController::notifyDue($pdo);
 NutritionTrackingController::notifyDue($pdo);
+WorkoutReminderController::notifyDue($pdo);
 
 $summary = "broadcasts: {$broadcasts}, deliveries sent: {$ok}, failed: {$bad}" . ($weekly !== null ? ", {$weekly}" : '') . ($expiry !== null ? ", {$expiry}" : '') . ($birthdays !== null ? ", {$birthdays}" : '');
 CronHeartbeat::record('notification-dispatch', $summary);

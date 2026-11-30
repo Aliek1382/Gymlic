@@ -57,7 +57,7 @@ final class TrainingWeek
     }
 
     /** The weekday a heading opens with, or null (a program grouped by muscle group). */
-    private static function headingWeekday(string $heading): ?string
+    public static function headingWeekday(string $heading): ?string
     {
         $normalized = self::trim(str_replace("\u{200C}", '', $heading));
         foreach (self::WEEKDAYS as $weekday) {
