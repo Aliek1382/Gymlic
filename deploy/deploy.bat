@@ -78,9 +78,19 @@ if /i "%TARGET%"=="api" goto :upload
 rem NEXT_PUBLIC_API_URL is read at build time and baked into the bundle, so it
 rem has to be set here rather than on the host.
 set "NEXT_PUBLIC_API_URL=%API_URL%"
+pushd "%ROOT%" || exit /b 1
+echo.
+echo   Installing frontend dependencies from package-lock.json...
+call npm ci --include=dev --prefer-offline --no-audit --no-fund
+if errorlevel 1 (
+  popd
+  echo.
+  echo   Dependency installation failed -- nothing was uploaded.
+  exit /b 1
+)
+
 echo.
 echo   Building with NEXT_PUBLIC_API_URL=%NEXT_PUBLIC_API_URL%
-pushd "%ROOT%"
 call npm run build
 if errorlevel 1 (
   popd
