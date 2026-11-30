@@ -68,6 +68,7 @@ export const SIDEBAR_NAV: Record<AccountType, SidebarNavEntry[]> = {
     { label: "کلاس‌ها", href: "/classes", icon: Calendar },
     { label: "امور مالی", href: "/finance", icon: Wallet },
     { label: "پرداخت‌های اعضا", href: "/member-payments", icon: Receipt },
+    { label: "آموزش و نکته", href: "/learning", icon: BookOpen },
     { label: "اعلان‌ها", href: "/notifications", icon: Bell },
     { label: "پشتیبانی", href: "/support", icon: Headset },
     { label: "تنظیمات", href: "/settings", icon: Settings },
@@ -172,6 +173,7 @@ export const SIDEBAR_NAV: Record<AccountType, SidebarNavEntry[]> = {
       ],
     },
     { label: "گزارش‌ها", href: "/reports", icon: BarChart3 },
+    { label: "آموزش و نکته", href: "/learning", icon: BookOpen },
     { label: "اعلان‌ها", href: "/notifications", icon: Bell },
     { label: "راهنمای استفاده", href: "/help", icon: CircleHelp },
     {
@@ -223,6 +225,7 @@ export const SIDEBAR_NAV: Record<AccountType, SidebarNavEntry[]> = {
       ],
     },
     { label: "پیشرفت", href: "/progress", icon: BarChart3 },
+    { label: "آموزش و نکته", href: "/learning", icon: BookOpen },
     { label: "اعلان‌ها", href: "/notifications", icon: Bell },
     {
       label: "پشتیبانی",

@@ -359,6 +359,11 @@ final class Migrations
             'title' => 'هدف‌گذاری پیشرفت ورزشکار',
             'check' => [['table', 'progress_goals']],
         ],
+        [
+            'id' => 'learning-hub', 'file' => 'learning-hub-update.sql',
+            'title' => 'آموزش و نکته',
+            'check' => [['table', 'learning_articles'], ['table', 'learning_assets']],
+        ],
     ];
 
     /**
