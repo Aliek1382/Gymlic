@@ -13,6 +13,7 @@ export function useAddMeasurement(athleteId: string) {
     mutationFn: (input: MeasurementInput) => addMeasurement(athleteId, input),
     onSuccess: (result) => {
       if (notifyIfQueued(result)) return;
+      void queryClient.invalidateQueries({ queryKey: ["progress", "goals", athleteId] });
       queryClient.invalidateQueries({
         queryKey: ["progress", "measurements", athleteId],
       });

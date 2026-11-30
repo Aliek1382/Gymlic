@@ -349,6 +349,11 @@ final class Migrations
             'title' => 'ثبت وعده‌ها و یادآوری تغذیه',
             'check' => [['table', 'nutrition_meal_logs'], ['table', 'nutrition_meal_reminders']],
         ],
+        [
+            'id' => 'progress-goals', 'file' => 'progress-goals-update.sql',
+            'title' => 'هدف‌گذاری پیشرفت ورزشکار',
+            'check' => [['table', 'progress_goals']],
+        ],
     ];
 
     /**

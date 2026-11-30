@@ -74,6 +74,7 @@ export function ExerciseTracking({ planId, slot, exerciseKey, name }: {
         done, actual_sets: sets, slot_key: slot, exercise_key: exerciseKey, exercise_name: name, performed_on: day,
       });
       await cache.invalidateQueries({ queryKey: ["exercise-logs", user.data?.id] });
+      void cache.invalidateQueries({ queryKey: ["progress", "goals", user.data?.id] });
       setDraft(null);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "ثبت حرکت انجام نشد.");

@@ -11,6 +11,7 @@ import { getLatestKnownHeight } from "../utils/bmi";
 import { MeasurementFormDialog } from "./measurement-form-dialog";
 import { MeasurementLog } from "./measurement-log";
 import { ProgressPhotos } from "./progress-photos";
+import { ProgressGoals } from "./progress-goals";
 import { ProgressCharts } from "./progress-charts";
 
 function recorderLabel(
@@ -61,6 +62,8 @@ export function ProgressPageContent({ athleteId }: { athleteId: string }) {
       </div>
 
       <ProgressPhotos athleteId={athleteId} canEdit={profile.data?.id === athleteId} />
+
+      <ProgressGoals key={athleteId} athleteId={athleteId} />
 
       <ProgressCharts entries={entries} />
 

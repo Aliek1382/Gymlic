@@ -84,6 +84,7 @@ use Gymlic\Controllers\NotificationController;
 use Gymlic\Controllers\OwnedDiscountController;
 use Gymlic\Controllers\ProfileController;
 use Gymlic\Controllers\ProgressController;
+use Gymlic\Controllers\ProgressGoalController;
 use Gymlic\Controllers\ProgressPhotoController;
 use Gymlic\Controllers\PushController;
 use Gymlic\Controllers\QuestionnaireController;
@@ -502,6 +503,10 @@ $router->delete('/athletes/{id}/progress-photos/{kind}', fn (array $p) => Progre
 $router->get('/athletes/{id}/measurements', fn (array $p) => ProgressController::list($p));
 $router->post('/athletes/{id}/measurements', fn (array $p) => ProgressController::create($p));
 $router->patch('/measurements/{id}', fn (array $p) => ProgressController::update($p));
+$router->get('/progress/goals/{id}', fn (array $p) => ProgressGoalController::list($p));
+$router->post('/progress/goals/{id}', fn (array $p) => ProgressGoalController::create($p));
+$router->patch('/progress/goals/{id}/{goal}', fn (array $p) => ProgressGoalController::update($p));
+$router->delete('/progress/goals/{id}/{goal}', fn (array $p) => ProgressGoalController::delete($p));
 $router->get('/progress/reminders/{athleteId}', fn (array $p) => ProgressController::getReminder($p));
 $router->put('/progress/reminders/{athleteId}', fn (array $p) => ProgressController::setReminder($p));
 
