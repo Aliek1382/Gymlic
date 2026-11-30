@@ -6,6 +6,8 @@ namespace Gymlic\Controllers;
 use Gymlic\Acl;
 use Gymlic\Auth;
 use Gymlic\Database;
+use Gymlic\ExerciseHistoryLinks;
+use Gymlic\Limits;
 use Gymlic\Response;
 use Gymlic\Validate;
 
@@ -20,14 +22,79 @@ final class ExerciseLogController
             Response::ok(['available' => false, 'items' => []]);
             return;
         }
-        $stmt = Database::connection()->prepare('SELECT assignment_id, performed_on, slot_key, exercise_key,
+        $pdo = Database::connection();
+        $links = ExerciseHistoryLinks::forAthlete($pdo, $id);
+        $stmt = $pdo->prepare('SELECT assignment_id, performed_on, slot_key, exercise_key,
             exercise_name, actual_sets FROM exercise_logs WHERE athlete_id = ? ORDER BY performed_on DESC, exercise_name');
         $stmt->execute([$id]);
         $items = $stmt->fetchAll();
         foreach ($items as &$item) {
             $item['actual_sets'] = json_decode($item['actual_sets'], true);
+            $item['canonical_key'] = $links[$item['exercise_key']]['id'] ?? $item['exercise_key'];
+            $item['linked_name'] = $links[$item['exercise_key']]['name'] ?? null;
         }
-        Response::ok(['available' => true, 'items' => $items]);
+        Response::ok(['available' => true, 'items' => $items,
+            'links_available' => Database::hasTable('exercise_history_links'), 'links' => (object)$links]);
+    }
+
+    private static function historyOwner(string $id, bool $write = false): array
+    {
+        $user = Auth::requireUser();
+        Acl::require($id === $user['id'] || Acl::isTrainerOf($user['id'], $id));
+        if ($write && $id !== $user['id']) {
+            Limits::requireWritable($user['id'], $id);
+        }
+        return $user;
+    }
+
+    public static function linkCandidates(array $params): void
+    {
+        $user = self::historyOwner($params['id']);
+        $q = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
+        $term = '%' . strtr(mb_substr($q, 0, 100), ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+        $stmt = Database::connection()->prepare("SELECT id,name,muscle_group FROM exercises
+            WHERE is_hidden=0 AND (created_by IS NULL OR created_by=?)
+            AND (name LIKE ? ESCAPE '!' OR name_en LIKE ? ESCAPE '!') ORDER BY name,id LIMIT 30");
+        $stmt->execute([$user['id'], $term, $term]);
+        Response::ok(['items' => $stmt->fetchAll()]);
+    }
+
+    public static function linkHistory(array $params): void
+    {
+        $id = $params['id'];
+        $user = self::historyOwner($id, true);
+        if (!Database::hasTable('exercise_history_links') || !Database::hasTable('exercise_logs')) {
+            Response::error(503, 'migration_required', 'اتصال سابقهٔ حرکت هنوز فعال نشده است.');
+            return;
+        }
+
+        $data = Validate::body();
+        $key = $data['legacy_key'] ?? null;
+        $exerciseId = $data['exercise_id'] ?? null;
+        if (!is_string($key) || trim($key) === '' || mb_strlen($key) > 200
+            || !array_key_exists('exercise_id', $data)
+            || ($exerciseId !== null && (!is_string($exerciseId) || !preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D', $exerciseId)))) {
+            Response::error(422, 'invalid_link', 'حرکت یا مقصد اتصال معتبر نیست.');
+            return;
+        }
+        $pdo = Database::connection();
+        if ($exerciseId === null) {
+            $pdo->prepare('DELETE FROM exercise_history_links WHERE athlete_id=? AND legacy_key=?')->execute([$id, $key]);
+        } else {
+            // Structured keys are exercise IDs and never act as aliases for another exercise.
+            if (preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iD', $key)) {
+                Response::error(422, 'invalid_legacy_key', 'فقط حرکت‌های متنی را می‌توان متصل کرد.');
+                return;
+            }
+            $log = $pdo->prepare('SELECT 1 FROM exercise_logs WHERE athlete_id=? AND BINARY exercise_key=? LIMIT 1');
+            $log->execute([$id, $key]);
+            $target = $pdo->prepare('SELECT 1 FROM exercises WHERE id=? AND is_hidden=0 AND (created_by IS NULL OR created_by=?)');
+            $target->execute([$exerciseId, $user['id']]);
+            Acl::require((bool)$log->fetchColumn() && (bool)$target->fetchColumn());
+            $pdo->prepare('INSERT INTO exercise_history_links (athlete_id,legacy_key,exercise_id) VALUES (?,?,?)
+                ON DUPLICATE KEY UPDATE exercise_id=VALUES(exercise_id)')->execute([$id, $key, $exerciseId]);
+        }
+        Response::ok(['ok' => true]);
     }
 
     public static function save(array $params): void

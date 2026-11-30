@@ -7,11 +7,14 @@ import { api } from "@/lib/api/client";
 import { parseIsoDate, todayIso } from "@/lib/iso-date";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ExerciseHistoryLinkDialog, type LegacyExercise } from "./exercise-history-link-dialog";
 import { useProfile } from "@/features/authentication";
 
 type ActualSet = { kg: number; reps: number };
-type Log = { assignment_id: string; performed_on: string; slot_key: string; exercise_key: string; exercise_name: string; actual_sets: ActualSet[] };
-type History = { available: boolean; items: Log[] };
+type Log = { assignment_id: string; performed_on: string; slot_key: string; exercise_key: string; exercise_name: string; actual_sets: ActualSet[]; canonical_key?: string; linked_name?: string | null };
+type History = { available: boolean; items: Log[]; links_available?: boolean; links?: Record<string, { id: string; name: string }> };
+const exerciseIdentity = (log: Log) => log.canonical_key ?? log.exercise_key;
+const hasLibraryId = (key: string) => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(key);
 
 function useLogs(id?: string) {
   return useQuery({ queryKey: ["exercise-logs", id], enabled: !!id,
@@ -23,7 +26,7 @@ function describe(sets: ActualSet[]) {
 }
 
 function records(log: Log, logs: Log[]) {
-  const older = logs.filter(l => l.exercise_key === log.exercise_key && l.performed_on < log.performed_on);
+  const older = logs.filter(l => exerciseIdentity(l) === exerciseIdentity(log) && l.performed_on < log.performed_on);
   return log.actual_sets.filter((s, i, sets) => {
     const previous = older.flatMap(l => l.actual_sets).filter(p => p.reps === s.reps);
     return previous.length > 0 && previous.every(p => p.kg < s.kg)
@@ -34,21 +37,48 @@ function records(log: Log, logs: Log[]) {
 export function ExerciseHistory({ athleteId }: { athleteId: string }) {
   const logs = useLogs(athleteId);
   const [count, setCount] = useState(10);
+  const [filter, setFilter] = useState("");
+  const [linking, setLinking] = useState<LegacyExercise | null>(null);
   if (logs.isError) return <p>دریافت سابقهٔ حرکات ناموفق بود.</p>;
   if (!logs.data?.available) return null;
   const items = logs.data.items;
+  const filtered = filter ? items.filter(log => exerciseIdentity(log) === filter) : items;
+  const choices = new Map(items.map(log => [exerciseIdentity(log), log.linked_name ?? log.exercise_name]));
+  const legacy = new Map(items.filter(log => !hasLibraryId(log.exercise_key))
+    .map(log => [log.exercise_key, log.exercise_name]));
   return <section className="space-y-3 rounded-xl border p-4">
     <h2 className="font-semibold">سابقهٔ اجرای حرکات</h2>
     {!items.length && <p className="text-sm text-muted-foreground">هنوز حرکتی ثبت نشده است.</p>}
-    {items.slice(0, count).map(l => {
+    {choices.size > 1 && <label className="flex items-center gap-2 text-sm">حرکت
+      <select aria-label="فیلتر سابقهٔ حرکت" value={filter} className="max-w-full rounded-md border bg-background p-2"
+        onChange={event => { setFilter(event.target.value); setCount(10); }}>
+        <option value="">همهٔ حرکت‌ها</option>
+        {[...choices].map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+      </select>
+    </label>}
+    {logs.data.links_available && legacy.size > 0 && <details className="space-y-2 rounded-md bg-muted/40 p-2 text-sm">
+      <summary className="cursor-pointer">اتصال حرکت‌های متنی به کتابخانه</summary>
+      {[...legacy].map(([key, name]) => {
+        const current = logs.data?.links?.[key];
+        return <div key={key} className="flex flex-wrap items-center justify-between gap-2">
+          <span>{name}{current ? ` ← ${current.name}` : ""}</span>
+          <Button size="sm" variant="outline" onClick={() => setLinking({ key, name, current })}>{current ? "ویرایش اتصال" : "انتخاب حرکت معادل"}</Button>
+        </div>;
+      })}
+    </details>}
+    {filtered.slice(0, count).map(l => {
       const pr = records(l, items);
       return <div key={JSON.stringify([l.performed_on,l.assignment_id,l.slot_key])} className="border-t pt-2 text-sm">
-        <b>{l.exercise_name}</b> · {parseIsoDate(l.performed_on).toLocaleDateString("fa-IR")}
+        <b>{l.linked_name ?? l.exercise_name}</b> · {parseIsoDate(l.performed_on).toLocaleDateString("fa-IR")}
         <p>{describe(l.actual_sets) || "انجام شد"}</p>
         {!!pr.length && <p className="text-primary">رکورد شخصی: {describe(pr)}</p>}
       </div>;
     })}
-    {items.length > count && <Button variant="outline" onClick={() => setCount(count + 10)}>نمایش بیشتر</Button>}
+    {filtered.length > count && <Button variant="outline" onClick={() => setCount(count + 10)}>نمایش بیشتر</Button>}
+    {linking && <ExerciseHistoryLinkDialog athleteId={athleteId} exercise={linking} close={() => {
+      setLinking(null);
+      setFilter("");
+    }} />}
   </section>;
 }
 
@@ -64,7 +94,8 @@ export function ExerciseTracking({ planId, slot, exerciseKey, name }: {
   if (!logs.data?.available) return null;
   const items = logs.data.items;
   const current = items.find(l => l.assignment_id === planId && l.performed_on === day && l.slot_key === slot);
-  const previous = items.find(l => l.exercise_key === exerciseKey && l.performed_on < day && l.actual_sets.length);
+  const canonicalKey = logs.data.links?.[exerciseKey]?.id ?? exerciseKey;
+  const previous = items.find(l => exerciseIdentity(l) === canonicalKey && l.performed_on < day && l.actual_sets.length);
   const pr = current ? records(current, items) : [];
 
   async function save(done: boolean, sets: ActualSet[]) {

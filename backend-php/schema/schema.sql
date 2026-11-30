@@ -1508,6 +1508,8 @@ CREATE TABLE weekly_checkin_settings (
   relation_id CHAR(36) PRIMARY KEY,
   enabled TINYINT(1) NOT NULL DEFAULT 1,
   notified_week DATE NULL,
+  send_day TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  send_time TIME NOT NULL DEFAULT '00:00:00',
   FOREIGN KEY (relation_id) REFERENCES trainer_athletes(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -1522,6 +1524,7 @@ CREATE TABLE weekly_checkin_answers (
 CREATE TABLE IF NOT EXISTS nutrition_meal_logs (
   assignment_id CHAR(36) NOT NULL,
   meal_key VARCHAR(64) NOT NULL,
+  meal_name VARCHAR(255) NULL,
   logged_on DATE NOT NULL,
   result ENUM('followed','changed','skipped') NOT NULL,
   note VARCHAR(500) NOT NULL DEFAULT '',
@@ -1587,4 +1590,13 @@ CREATE TABLE IF NOT EXISTS learning_assets (
   image_data MEDIUMBLOB NOT NULL,
   KEY idx_learning_assets_article (article_id),
   CONSTRAINT fk_learning_assets_article FOREIGN KEY (article_id) REFERENCES learning_articles(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS exercise_history_links (
+  athlete_id CHAR(36) NOT NULL,
+  legacy_key VARBINARY(800) NOT NULL,
+  exercise_id CHAR(36) NOT NULL,
+  PRIMARY KEY (athlete_id, legacy_key),
+  CONSTRAINT fk_history_link_athlete FOREIGN KEY (athlete_id) REFERENCES profiles(id) ON DELETE CASCADE,
+  CONSTRAINT fk_history_link_exercise FOREIGN KEY (exercise_id) REFERENCES exercises(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

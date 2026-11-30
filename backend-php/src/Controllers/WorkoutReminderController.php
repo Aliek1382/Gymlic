@@ -12,6 +12,7 @@ use Gymlic\Response;
 use Gymlic\Settings;
 use Gymlic\Templates;
 use Gymlic\TrainingWeek;
+use Gymlic\TrainingAdherence;
 use Gymlic\Validate;
 use PDO;
 
@@ -40,23 +41,15 @@ final class WorkoutReminderController
                 AND EXISTS (SELECT 1 FROM workout_plan_exercises e WHERE e.day_id=d.id)');
             $stmt->execute([$plan['id']]);
             $rows = $stmt->fetchAll();
-            $weeks = array_unique(array_column($rows, 'week_number'));
-            $restrictWeek = count($weeks) > 1 || (bool) array_filter($weeks, static fn ($number) => (int)$number > 1);
-            $assigned = new DateTimeImmutable(TrainingWeek::weekStart(substr($plan['assigned_at'], 0, 10)));
-            $current = new DateTimeImmutable(TrainingWeek::weekStart($today));
-            $weekNumber = 1 + (int) floor((int)$assigned->diff($current)->format('%r%a') / 7);
-            $currentRows = $restrictWeek
-                ? array_filter($rows, static fn (array $row): bool => (int)$row['week_number'] === $weekNumber)
-                : $rows;
+            $currentRows = TrainingAdherence::structuredDays($plan, $rows, TrainingWeek::weekStart($today));
             $days = self::namedDays(array_column($currentRows, 'day_name'));
             return [
-                'automatic' => $days !== [] || ($restrictWeek && $currentRows === []),
+                'automatic' => $days !== [] || ($rows !== [] && $currentRows === []),
                 'days' => $days,
             ];
         }
 
-        preg_match_all('/^([^\n]+):[^\S\n]*$/m', $plan['description'] ?? '', $headings);
-        $days = self::namedDays($headings[1]);
+        $days = self::namedDays(TrainingWeek::sessionHeadings($plan['description']));
         return ['automatic' => $days !== [], 'days' => $days];
     }
 

@@ -60,6 +60,7 @@ export interface ParsedTextRow {
 export type ParsedRow = ParsedExerciseRow | ParsedTextRow;
 
 export interface ParsedSection {
+  sessionKey?: string;
   // The "شنبه — پا:" style label the builder groups exercises under, minus
   // its trailing colon. Null for exercises added without a heading.
   heading: string | null;
@@ -408,6 +409,7 @@ export function structuredDaysToSections(days: WorkoutPlanDay[]): ParsedSection[
   return [...days]
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .map((day) => ({
+      sessionKey: `day:${day.id}`,
       heading: day.dayName?.trim() || `هفته ${toPersianDigits(day.weekNumber)} — روز ${toPersianDigits(day.dayNumber)}`,
       rows: [...day.exercises]
         .sort((a, b) => a.sortOrder - b.sortOrder)

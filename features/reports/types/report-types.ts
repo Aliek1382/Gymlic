@@ -27,6 +27,7 @@ export interface CompletedPlanEntry {
 export interface AthleteWeeklyAdherence {
   athleteId: string;
   name: string;
+  hasActivePlan: boolean;
   doneThisWeek: number;
   sessionsPerWeek: number;
   // Consecutive weeks meeting STREAK_MIN_SESSIONS, ending at the current week

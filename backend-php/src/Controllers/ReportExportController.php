@@ -9,6 +9,7 @@ use Gymlic\Jalali;
 use Gymlic\Limits;
 use Gymlic\Response;
 use Gymlic\TrainingWeek;
+use Gymlic\TrainingAdherence;
 use Gymlic\Xlsx;
 use PDO;
 
@@ -202,33 +203,13 @@ final class ReportExportController
      */
     private static function adherence(PDO $pdo, string $trainerId, array $athletes): array
     {
-        $plans = $pdo->prepare(
-            "SELECT id, athlete_id, title, description FROM workout_assignments
-             WHERE trainer_id = :t AND is_template = 0 AND status = 'active'
-             ORDER BY assigned_at DESC"
-        );
-        $plans->execute(['t' => $trainerId]);
-        $planOf = [];
-        foreach ($plans->fetchAll() as $row) {
-            $planOf[$row['athlete_id']] ??= $row;
-        }
-
+        $planOf = TrainingAdherence::trainerPlans($pdo, $trainerId);
         $thisWeek = TrainingWeek::weekStart(TrainingWeek::today());
-        $logs = $pdo->prepare(
-            "SELECT l.athlete_id, l.assignment_id, l.day_key, l.completed_on
-             FROM workout_day_logs l
-             JOIN trainer_athletes ta ON ta.athlete_id = l.athlete_id AND ta.trainer_id = :t AND ta.status = 'active'
-             WHERE l.completed_on >= :f"
-        );
-        $logs->execute(['t' => $trainerId, 'f' => TrainingWeek::shift($thisWeek, -(self::STREAK_WEEKS - 1))]);
+        $logs = TrainingAdherence::trainerLogs($pdo, $trainerId, TrainingWeek::shift($thisWeek, -(self::STREAK_WEEKS - 1)));
+        $summary = TrainingAdherence::summary($pdo, $planOf, $logs);
         $dates = [];
-        $doneDays = [];
-        foreach ($logs->fetchAll() as $log) {
-            $on = substr((string) $log['completed_on'], 0, 10);
-            $dates[$log['athlete_id']][] = $on;
-            if ($on >= $thisWeek) {
-                $doneDays[$log['assignment_id']][$log['day_key']] = true;
-            }
+        foreach ($logs as $log) {
+            $dates[$log['athlete_id']][] = $log['completed_on'];
         }
 
         $weeks = [];
@@ -243,8 +224,8 @@ final class ReportExportController
         $rows = [$header];
         foreach ($athletes as $id => $name) {
             $plan = $planOf[$id] ?? null;
-            $sessions = $plan !== null ? TrainingWeek::sessionsPerWeek($plan['description']) : 0;
-            $done = $plan !== null ? count($doneDays[$plan['id']] ?? []) : 0;
+            $sessions = $summary[$id]['sessionsPerWeek'] ?? 0;
+            $done = $summary[$id]['doneThisWeek'] ?? 0;
 
             $perWeek = [];
             foreach (array_unique($dates[$id] ?? []) as $on) {
@@ -257,7 +238,7 @@ final class ReportExportController
                 $plan !== null ? (string) $plan['title'] : 'ندارد',
                 $sessions,
                 $done,
-                $sessions > 0 ? (int) round(min($done, $sessions) / $sessions * 100) : null,
+                $summary[$id]['percent'] ?? null,
                 TrainingWeek::streak($dates[$id] ?? []),
             ];
             foreach ($weeks as $week) {

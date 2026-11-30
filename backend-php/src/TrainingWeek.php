@@ -7,11 +7,8 @@ use DateTimeImmutable;
 use DateTimeZone;
 
 /**
- * Weekly adherence on the server, for the Excel report. The panel counts the
- * same things in the browser (features/athletes/utils: parsePlanDescription,
- * workout-plan-weekday, streak); this is a port of just the counting, and
- * tests/training-week-parity.mjs runs both on the same plans so the two
- * can't drift apart unnoticed.
+ * Shared calendar and legacy workout parsing for weekly adherence.
+ * tests/training-week-parity.mjs checks the browser's parser against these labels.
  */
 final class TrainingWeek
 {
@@ -31,29 +28,27 @@ final class TrainingWeek
 
     /**
      * Training days in a plan's free-text description: its headed sections
-     * (a line ending in ":"), with the sections that open with the same
-     * weekday counted once, as the athlete's own screen offers one tick each.
+     * (a line ending in ":"), with a single tick per canonical label.
      */
     public static function sessionsPerWeek(?string $description): int
     {
-        if ($description === null || trim($description) === '') {
-            return 0;
-        }
-        $weekdays = [];
-        $other = 0;
-        foreach (preg_split('/\n/', $description) ?: [] as $raw) {
+        return count(self::sessionHeadings($description));
+    }
+
+    /** @return list<string> Canonical labels written by the workout screen. */
+    public static function sessionHeadings(?string $description): array
+    {
+        $headings = [];
+        foreach (explode("\n", $description ?? '') as $raw) {
             $line = self::trim($raw);
-            if (mb_strlen($line) <= 1 || !str_ends_with($line, ':')) {
-                continue;
-            }
-            $weekday = self::headingWeekday(self::trim(mb_substr($line, 0, -1)));
-            if ($weekday === null) {
-                $other++;
-            } else {
-                $weekdays[$weekday] = true;
+            if (mb_strlen($line) > 1 && str_ends_with($line, ':')) {
+                $heading = self::trim(mb_substr($line, 0, -1));
+                if ($heading !== '') {
+                    $headings[] = self::headingWeekday($heading) ?? $heading;
+                }
             }
         }
-        return count($weekdays) + $other;
+        return array_values(array_unique($headings));
     }
 
     /** The weekday a heading opens with, or null (a program grouped by muscle group). */

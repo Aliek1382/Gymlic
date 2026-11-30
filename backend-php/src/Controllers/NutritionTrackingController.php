@@ -77,30 +77,76 @@ final class NutritionTrackingController
     public static function trainer(array $params): void
     {
         $user = Auth::requireUser();
-        Acl::require(Acl::isTrainerOf($user['id'], $params['id']));
-        $stmt = Database::connection()->prepare("SELECT * FROM nutrition_assignments WHERE athlete_id=? AND trainer_id=?
-            AND status='active' AND is_template=0 ORDER BY assigned_at DESC,id DESC LIMIT 1");
-        $stmt->execute([$params['id'], $user['id']]);
-        self::overview($stmt->fetch() ?: null, false);
+        $own = $user['id'] === $params['id'];
+        Acl::require($own ? $user['account_type'] === 'athlete' : Acl::isTrainerOf($user['id'], $params['id']));
+        if (!self::ready()) {
+            Response::ok(['available' => false]);
+            return;
+        }
+
+        $pdo = Database::connection();
+        $scope = $own ? '' : ' AND trainer_id=?';
+        $stmt = $pdo->prepare("SELECT n.*, (SELECT MAX(l.logged_on) FROM nutrition_meal_logs l WHERE l.assignment_id=n.id) AS last_logged_on
+            FROM nutrition_assignments n WHERE athlete_id=? $scope
+            AND status IN ('active','completed','cancelled') AND is_template=0 ORDER BY assigned_at DESC,id DESC");
+        $stmt->execute($own ? [$params['id']] : [$params['id'], $user['id']]);
+        $rows = $stmt->fetchAll();
+        $options = [];
+        foreach ($rows as $index => $row) {
+            $next = $rows[$index - 1] ?? null;
+            $end = self::periodEnd($row, $next);
+            if ($own && $row['status'] === 'active' && $next === null) {
+                continue; // Today's logging is already in the active plan.
+            }
+            if ($own && InvoiceController::isLocked('nutrition_plan', $row['id'])) {
+                continue;
+            }
+            $row['period_end'] = $end;
+            $options[$row['id']] = $row;
+        }
+        $selected = $_GET['plan_id'] ?? array_key_first($options);
+        if (!is_string($selected) || !isset($options[$selected])) {
+            Response::ok(['available' => false, 'plans' => []]);
+            return;
+        }
+        $choices = array_map(static fn (array $row): array => [
+            'id' => $row['id'], 'title' => $row['title'],
+            'started' => substr($row['assigned_at'], 0, 10), 'ended' => $row['period_end'],
+        ], array_values($options));
+        self::overview($options[$selected], false, $choices);
     }
 
-    private static function dates(array $plan, DateTimeImmutable $now, int $weeksAgo = 0): array
+    private static function periodEnd(array $row, ?array $next): ?string
     {
-        $day = $now->setTime(0, 0);
-        $daysSinceSaturday = ((int) $day->format('w') + 1) % 7;
-        $start = $day->modify('-' . ($daysSinceSaturday + 7 * $weeksAgo) . ' days');
+        $end = $row['status'] === 'active' ? null : substr($row['updated_at'], 0, 10);
+        if ($next !== null) {
+            $switchDate = substr($next['assigned_at'], 0, 10);
+            $lastDay = (new DateTimeImmutable($switchDate))->modify('-1 day')->format('Y-m-d');
+            $end = min($end ?? $lastDay, $lastDay);
+        }
+        if ($end === null) {
+            return null;
+        }
+        // Preserve actual entries on the switch day and any records made by older clients.
+        return max($end, substr($row['assigned_at'], 0, 10), $row['last_logged_on'] ?? '');
+    }
+
+    private static function dates(array $plan, DateTimeImmutable $day, int $weeksAgo = 0): array
+    {
+        $startOfWeek = \Gymlic\TrainingWeek::weekStart($day->format('Y-m-d'));
+        $start = new DateTimeImmutable(\Gymlic\TrainingWeek::shift($startOfWeek, -$weeksAgo));
+        $lastDay = $weeksAgo === 0 ? $day->format('Y-m-d') : $start->modify('+6 days')->format('Y-m-d');
         $dates = [];
-        $last = $weeksAgo === 0 ? $daysSinceSaturday : 6;
-        for ($i = 0; $i <= $last; $i++) {
+        for ($i = 0; $i <= 6; $i++) {
             $date = $start->modify("+$i days")->format('Y-m-d');
-            if ($date >= substr($plan['assigned_at'], 0, 10)) {
+            if ($date >= substr($plan['assigned_at'], 0, 10) && $date <= $lastDay) {
                 $dates[] = $date;
             }
         }
         return $dates;
     }
 
-    private static function overview(?array $plan, bool $own): void
+    private static function overview(?array $plan, bool $own, array $plans = []): void
     {
         if (!$plan || !self::ready()) {
             Response::ok(['available' => false]);
@@ -108,25 +154,32 @@ final class NutritionTrackingController
         }
 
         $pdo = Database::connection();
-        $now = self::now();
-        $weeksAgo = filter_var($_GET['weeks_ago'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 52]]);
+        $today = self::now()->format('Y-m-d');
+        $anchor = new DateTimeImmutable(min($plan['period_end'] ?? $today, $today));
+        $weeksAgo = filter_var($_GET['weeks_ago'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 520]]);
         if ($weeksAgo === false) {
             Response::error(422, 'invalid_week', 'هفتهٔ انتخاب‌شده معتبر نیست.');
             return;
         }
-        $dates = self::dates($plan, $now, $weeksAgo);
-        $today = $now->format('Y-m-d');
-        $stmt = $pdo->prepare('SELECT meal_key,logged_on,result,note FROM nutrition_meal_logs WHERE assignment_id=? AND logged_on BETWEEN ? AND ?');
-        $stmt->execute([$plan['id'], $dates[0] ?? $today, $dates ? $dates[count($dates) - 1] : $today]);
-        $logs = $stmt->fetchAll();
+        $dates = self::dates($plan, $anchor, $weeksAgo);
+        $name = Database::hasColumn('nutrition_meal_logs', 'meal_name') ? 'meal_name' : 'NULL AS meal_name';
+        $stmt = $pdo->prepare("SELECT meal_key,logged_on,result,note,$name FROM nutrition_meal_logs
+            WHERE assignment_id=? AND logged_on BETWEEN ? AND ? ORDER BY logged_on,meal_key");
+        $logs = [];
+        if ($dates !== []) {
+            $stmt->execute([$plan['id'], $dates[0], $dates[count($dates) - 1]]);
+            $logs = $stmt->fetchAll();
+        }
         $reminders = [];
         if ($own) {
             $stmt = $pdo->prepare('SELECT meal_key, TIME_FORMAT(remind_at,"%H:%i") FROM nutrition_meal_reminders WHERE assignment_id=?');
             $stmt->execute([$plan['id']]);
             $reminders = (object) $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
         }
-        Response::ok(['available' => true, 'title' => $plan['title'], 'dates' => $dates,
-            'today' => $today, 'has_previous' => $weeksAgo < 52 && self::dates($plan, $now, $weeksAgo + 1) !== [], 'meals' => self::meals($pdo, $plan), 'logs' => $logs, 'reminders' => $reminders]);
+        Response::ok(['available' => true, 'title' => $plan['title'], 'plan_id' => $plan['id'], 'plans' => $plans,
+            'historical' => isset($plan['period_end']), 'dates' => $dates, 'today' => $today,
+            'has_previous' => $weeksAgo < 520 && self::dates($plan, $anchor, $weeksAgo + 1) !== [],
+            'meals' => self::meals($pdo, $plan), 'logs' => $logs, 'reminders' => $reminders]);
     }
 
     private static function ownsMeal(array $params): array
@@ -136,8 +189,9 @@ final class NutritionTrackingController
             Response::error(503, 'migration_required', 'ثبت وعده هنوز فعال نشده است.');
             exit;
         }
-        Acl::require(in_array($params['meal'], array_column(self::meals(Database::connection(), $plan), 'meal_key'), true));
-        return $plan;
+        $meals = array_column(self::meals(Database::connection(), $plan), 'meal_name', 'meal_key');
+        Acl::require(isset($meals[$params['meal']]));
+        return $plan + ['tracked_meal_name' => $meals[$params['meal']]];
     }
 
     public static function log(array $params): void
@@ -157,6 +211,10 @@ final class NutritionTrackingController
         $key = [$params['id'], $params['meal'], $date];
         if ($result === null) {
             $pdo->prepare('DELETE FROM nutrition_meal_logs WHERE assignment_id=? AND meal_key=? AND logged_on=?')->execute($key);
+        } elseif (Database::hasColumn('nutrition_meal_logs', 'meal_name')) {
+            $pdo->prepare('INSERT INTO nutrition_meal_logs (assignment_id,meal_key,logged_on,result,note,meal_name) VALUES (?,?,?,?,?,?)
+                ON DUPLICATE KEY UPDATE result=VALUES(result), note=VALUES(note), meal_name=VALUES(meal_name)')
+                ->execute([...$key, $result, $result === 'changed' ? trim($note) : '', mb_substr($plan['tracked_meal_name'], 0, 255)]);
         } else {
             $pdo->prepare('INSERT INTO nutrition_meal_logs (assignment_id,meal_key,logged_on,result,note) VALUES (?,?,?,?,?)
                 ON DUPLICATE KEY UPDATE result=VALUES(result), note=VALUES(note)')

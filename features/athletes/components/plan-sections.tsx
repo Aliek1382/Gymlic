@@ -10,7 +10,7 @@ import { getErrorMessage } from "@/lib/get-error-message";
 import { toPersianDigits } from "@/lib/persian";
 import { cn } from "@/lib/utils";
 import { useToggleWorkoutDay } from "../hooks/use-toggle-workout-day";
-import { useWorkoutDayLogs } from "../hooks/use-workout-day-logs";
+import { useWeeklyWorkout } from "../hooks/use-weekly-workout";
 import { ExerciseTracking } from "./exercise-tracking";
 import { NutritionPlanSections } from "./nutrition-plan-sections";
 import { StructuredNutritionSections } from "./structured-nutrition-sections";
@@ -283,7 +283,7 @@ function WorkoutPlanSections({
   const today = useTodayWeekday(isActivePlan && hasWeekdayHeadings);
 
   const ticksEnabled = isActivePlan && dayLogging;
-  const dayLogs = useWorkoutDayLogs(ticksEnabled);
+  const weeklyWorkout = useWeeklyWorkout(ticksEnabled);
   const toggleDay = useToggleWorkoutDay(planId);
 
   if (builderMode === "structured" && structuredDays.isLoading) {
@@ -299,29 +299,20 @@ function WorkoutPlanSections({
   }
   if (sections.length === 0) return null;
 
-  // Only headed sections are tickable — the heading is the day_key.
-  const tickableHeadings = sections
-    .map((section) => section.heading)
-    .filter((heading): heading is string => heading !== null);
+  const weekly = weeklyWorkout.data?.assignmentId === planId ? weeklyWorkout.data : null;
+  const keys = new Set(weekly?.scheduledKeys);
+  const keyOf = (section: ParsedSection) => section.sessionKey ?? section.heading;
 
-  const logIdByDay = new Map(
-    (dayLogs.data ?? [])
-      .filter((log) => log.assignmentId === planId)
-      .map((log) => [log.dayKey, log.id])
-  );
-
-  function tickFor(heading: string | null): DayTick | null {
-    if (!ticksEnabled || heading === null) return null;
-    const existingLogId = logIdByDay.get(heading) ?? null;
-
+  function tickFor(section: ParsedSection): DayTick | null {
+    const dayKey = keyOf(section);
+    if (!ticksEnabled || !dayKey || !keys.has(dayKey)) return null;
+    const existingLogId = weekly?.doneKeys[dayKey] ?? null;
     return {
       done: existingLogId !== null,
-      // Scoped to the day actually clicked, so one in-flight tick doesn't
-      // disable every other day's button.
-      pending: toggleDay.isPending && toggleDay.variables?.dayKey === heading,
+      pending: toggleDay.isPending && toggleDay.variables?.dayKey === dayKey,
       onToggle: async () => {
         try {
-          await toggleDay.mutateAsync({ dayKey: heading, existingLogId });
+          await toggleDay.mutateAsync({ dayKey, existingLogId });
         } catch (error) {
           toast.error(getErrorMessage(error, "ثبت تمرین با خطا مواجه شد."));
         }
@@ -329,24 +320,23 @@ function WorkoutPlanSections({
     };
   }
 
-  const doneThisWeek = tickableHeadings.filter((heading) =>
-    logIdByDay.has(heading)
-  ).length;
-
-  const todaysSection =
-    today !== null &&
-    sections.some((section) => headingWeekday(section.heading) === today);
+  const isScheduled = (section: ParsedSection) =>
+    !ticksEnabled || keys.has(keyOf(section) ?? "");
+  const todaysSection = today !== null && sections.some(
+    section => isScheduled(section) && headingWeekday(section.heading) === today
+  );
 
   return (
     <div className="space-y-2">
-      {ticksEnabled && tickableHeadings.length > 0 && (
+      {ticksEnabled && !!weekly?.sessionsPerWeek && (
         <p className="rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
-          این هفته: {toPersianDigits(doneThisWeek)} از{" "}
-          {toPersianDigits(tickableHeadings.length)} جلسه انجام شده
+          این هفته: {toPersianDigits(weekly.doneThisWeek)} از{" "}
+          {toPersianDigits(weekly.sessionsPerWeek)} جلسه انجام شده
         </p>
       )}
 
-      {today !== null && !todaysSection && (
+      {ticksEnabled && weeklyWorkout.isError && <p className="text-sm text-destructive">دریافت وضعیت جلسات ممکن نشد. <button className="underline" onClick={() => void weeklyWorkout.refetch()}>تلاش دوباره</button></p>}
+      {today !== null && (!ticksEnabled || weekly) && !todaysSection && (
         <p className="rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
           امروز {today} است و در این برنامه تمرینی برای امروز ثبت نشده — روز استراحت.
         </p>
@@ -355,11 +345,11 @@ function WorkoutPlanSections({
       {sections.map((section, index) => (
         <PlanSection
           key={index}
-          trackingPlan={ticksEnabled ? planId : undefined}
+          trackingPlan={ticksEnabled && (builderMode === "text" || isScheduled(section)) ? planId : undefined}
           sectionIndex={index}
           section={section}
-          isToday={today !== null && headingWeekday(section.heading) === today}
-          tick={tickFor(section.heading)}
+          isToday={today !== null && headingWeekday(section.heading) === today && isScheduled(section)}
+          tick={tickFor(section)}
         />
       ))}
     </div>
