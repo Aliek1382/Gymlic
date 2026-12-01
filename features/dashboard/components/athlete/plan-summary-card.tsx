@@ -1,68 +1,37 @@
-import type { LucideIcon } from "lucide-react";
+import Link from "next/link";
+import { ChevronLeft, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
-import { Card, CardTitle } from "@/components/ui/card";
-import { formatPersianDate } from "@/lib/persian";
-import { PlanSections } from "@/features/athletes";
-import type { PlanKind } from "@/features/athletes";
-import { LockedPlanCard } from "@/features/invoices/components/locked-plan-card";
-import { EmptyState } from "../shared/empty-state";
-import type { AthletePlanSummary } from "../../types/dashboard-types";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 
 export function PlanSummaryCard({
-  title,
-  icon: Icon,
-  plan,
-  emptyTitle,
-  emptyDescription,
-  // Picks which layout the description is parsed into — day cards for a
-  // workout plan, meal blocks for a nutrition one. Day ticking rides on the
-  // workout kind alone; workout_day_logs has no equivalent for
-  // nutrition_assignments.
-  planKind,
+  title, icon: Icon, action, primary = false, children,
 }: {
   title: string;
   icon: LucideIcon;
-  plan: AthletePlanSummary | null;
-  emptyTitle: string;
-  emptyDescription: string;
-  planKind: PlanKind;
+  action?: { href: string; label: string };
+  primary?: boolean;
+  children: ReactNode;
 }) {
   return (
-    <Card className="gap-4 py-5">
-      <div className="px-6">
-        <CardTitle className="text-base">{title}</CardTitle>
+    <Card className={cn("min-w-0 gap-3 p-4 sm:p-5", primary && "border-primary/35")}>
+      <div className="flex items-center gap-2.5">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <Icon aria-hidden="true" className="size-4.5" />
+        </span>
+        <h2 className="text-base font-semibold">{title}</h2>
       </div>
-      <div className="px-6">
-        {!plan ? (
-          <EmptyState icon={Icon} title={emptyTitle} description={emptyDescription} />
-        ) : (
-          <div className="space-y-3">
-            <div className="flex items-center gap-4">
-              <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-                <Icon className="size-6" />
-              </div>
-              <div>
-                <p className="font-semibold text-foreground">{plan.title}</p>
-                <p className="text-xs text-muted-foreground">
-                  تخصیص داده شده در {formatPersianDate(new Date(plan.assignedAt))}
-                </p>
-              </div>
-            </div>
-            {plan.invoice ? (
-              <LockedPlanCard invoice={plan.invoice} />
-            ) : (
-              <PlanSections
-                planId={plan.id}
-                description={plan.description}
-                kind={planKind}
-                isActivePlan
-                dayLogging={planKind === "workout"}
-                builderMode={plan.builderMode}
-              />
-            )}
-          </div>
-        )}
-      </div>
+      <div className="space-y-1.5 break-words text-sm">{children}</div>
+      {action && (
+        <Button asChild variant={primary ? "default" : "outline"} className="mt-auto min-h-11 w-full justify-between sm:w-fit">
+          <Link href={action.href}>
+            {action.label}
+            <ChevronLeft aria-hidden="true" />
+          </Link>
+        </Button>
+      )}
     </Card>
   );
 }

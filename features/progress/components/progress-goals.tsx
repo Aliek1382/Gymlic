@@ -40,6 +40,15 @@ type Goal = {
 type Overview = { available: true; today: string; exercises: Exercise[]; items: Goal[] };
 const progressGoalsKey = (athleteId: string) => ["progress", "goals", athleteId] as const;
 
+export function useProgressGoals(athleteId: string) {
+  return useQuery({
+    queryKey: progressGoalsKey(athleteId),
+    queryFn: () => api.get<Overview | { available: false }>(`/progress/goals/${athleteId}`),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+  });
+}
+
 function title(goal: Goal) {
   return goal.exercise_name ? `${goal.exercise_name} · ${formatNumber(goal.reps ?? 0)} تکرار` : metrics[goal.metric].label;
 }
@@ -130,12 +139,7 @@ export function ProgressGoals({ athleteId }: { athleteId: string }) {
   const cache = useQueryClient();
   const [editing, setEditing] = useState<Goal | "new" | null>(null);
   const [deleting, setDeleting] = useState<Goal | null>(null);
-  const goals = useQuery({
-    queryKey,
-    queryFn: () => api.get<Overview | { available: false }>(path),
-    staleTime: 0,
-    refetchOnWindowFocus: true,
-  });
+  const goals = useProgressGoals(athleteId);
   const remove = useMutation({
     mutationFn: (goal: Goal) => api.delete(`${path}/${goal.id}`),
     onSuccess: async () => {

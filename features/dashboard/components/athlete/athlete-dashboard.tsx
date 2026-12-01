@@ -1,88 +1,85 @@
 "use client";
 
-import { Apple, Dumbbell, PauseCircle } from "lucide-react";
+import { CalendarDays, ClipboardList, CreditCard, PauseCircle } from "lucide-react";
 
 import { CoachMessageCard } from "@/features/messages";
 import { ProgressDashboardWidget } from "@/features/progress";
 import { useFeatureCheck } from "@/features/site-settings";
+import { VerifiedTrainerBadge } from "@/features/trainer-resume/components/verified-badge";
+import { todayIso } from "@/lib/iso-date";
+import { formatPersianDate } from "@/lib/persian";
 import { useAthleteDashboard } from "../../hooks/use-athlete-dashboard";
-import { WelcomeSection } from "../shared/welcome-section";
 import { DashboardSkeleton } from "../shared/dashboard-skeleton";
 import { ErrorState } from "../shared/error-state";
+import { NutritionTodayCard } from "./nutrition-today-card";
 import { PlanSummaryCard } from "./plan-summary-card";
-import { StreakCard } from "./streak-card";
+import { useWorkoutToday, WorkoutTodayCard } from "./workout-today-card";
 
 export function AthleteDashboard({
-  athleteId,
-  athleteName,
-  trainerName,
-  trainerVerified = false,
+  athleteId, athleteName, trainerName, trainerVerified, hasTrainer, clubName,
 }: {
   athleteId: string;
   athleteName: string;
   trainerName: string | null;
   trainerVerified?: boolean;
+  hasTrainer: boolean;
+  clubName?: string;
 }) {
   const dashboard = useAthleteDashboard(athleteId);
+  const workout = useWorkoutToday(dashboard.data?.todaysWorkout);
   const isEnabled = useFeatureCheck();
 
-  if (dashboard.isLoading) {
-    return <DashboardSkeleton />;
+  if (dashboard.isLoading) return <DashboardSkeleton />;
+  if (dashboard.isError || !dashboard.data) {
+    return <ErrorState message="بارگذاری اطلاعات داشبورد با خطا مواجه شد." onRetry={() => void dashboard.refetch()} />;
   }
 
-  if (dashboard.isError || !dashboard.data) {
-    return <ErrorState message="بارگذاری اطلاعات داشبورد با خطا مواجه شد." />;
-  }
+  const { todaysWorkout, suspendedTrainers } = dashboard.data;
+  const nutritionPlan = isEnabled("nutrition") ? dashboard.data.nutritionPlan : null;
+  const canOpenWorkout = !!workout.focus?.session && !workout.focus.session.done && !workout.pending && !workout.failed;
 
   return (
-    <div className="space-y-6">
-      <WelcomeSection
-        name={athleteName}
-        subtitle="برنامه امروز و پیشرفت خودت را اینجا ببین."
-        trainerName={trainerName}
-        trainerVerified={trainerVerified}
-      />
+    <div className="mx-auto max-w-5xl space-y-4 sm:space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div className="space-y-1">
+          <h1 className="text-xl font-bold sm:text-2xl">سلام، {athleteName}</h1>
+          {trainerName && <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+            مربی شما · {trainerName}
+            {trainerVerified && <VerifiedTrainerBadge compact className="bg-transparent px-0" />}
+          </p>}
+        </div>
+        <time dateTime={todayIso()} className="flex items-center gap-1.5 text-xs text-muted-foreground sm:text-sm">
+          <CalendarDays aria-hidden="true" className="size-4" />
+          {formatPersianDate(new Date())}
+        </time>
+      </div>
 
-      {dashboard.data.suspendedTrainers.length > 0 && (
-        <div className="flex gap-3 rounded-2xl border border-warning/30 bg-warning-muted p-4 text-sm">
-          <PauseCircle className="mt-0.5 size-5 shrink-0 text-warning" />
-          <p className="text-muted-foreground">
-            همکاری شما با {dashboard.data.suspendedTrainers.join("، ")} به‌خاطر پایان اشتراک مربی موقتاً متوقف
-            است. برنامه‌های قبلی را می‌بینید، ولی برنامه و پیام تازه تا تمدید اشتراک مربی ارسال نمی‌شود.
-          </p>
+      {suspendedTrainers.length > 0 && (
+        <div className="flex gap-2.5 rounded-xl border border-warning/30 bg-warning-muted p-3 text-sm">
+          <PauseCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+          <p>همکاری با {suspendedTrainers.join("، ")} تا تمدید اشتراک مربی متوقف است. برنامه‌های قبلی در دسترس‌اند.</p>
         </div>
       )}
 
-      <StreakCard
-        athleteId={athleteId}
-        todaysWorkout={dashboard.data.todaysWorkout}
-      />
+      {todaysWorkout || nutritionPlan ? (
+        <section aria-label="برنامه‌های روزانه" className={todaysWorkout && nutritionPlan ? "grid gap-3 lg:grid-cols-2" : undefined}>
+          {todaysWorkout && <WorkoutTodayCard plan={todaysWorkout} workout={workout} />}
+          {nutritionPlan && <NutritionTodayCard plan={nutritionPlan} athleteId={athleteId} primary={!canOpenWorkout} />}
+        </section>
+      ) : hasTrainer ? (
+        <PlanSummaryCard title="برنامه‌های من" icon={ClipboardList}
+          action={isEnabled("messages") && !suspendedTrainers.length ? { href: "/messages", label: "پیام به مربی" } : undefined}>
+          <p className="text-muted-foreground">هنوز برنامهٔ فعالی برای امروز نداری.</p>
+        </PlanSummaryCard>
+      ) : (
+        <PlanSummaryCard title="عضویت باشگاه" icon={CreditCard} action={{ href: "/membership", label: "مشاهدهٔ عضویت" }}>
+          <p className="font-medium">{clubName || "عضویت من"}</p>
+          <p className="text-muted-foreground">برنامهٔ فعالی برایت ثبت نشده است.</p>
+        </PlanSummaryCard>
+      )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <PlanSummaryCard
-          title="برنامه تمرینی امروز"
-          icon={Dumbbell}
-          plan={dashboard.data.todaysWorkout}
-          emptyTitle="برنامه تمرینی فعالی ندارید."
-          emptyDescription="مربی شما به‌زودی یک برنامه تمرینی برایتان تنظیم می‌کند."
-          planKind="workout"
-        />
-        {isEnabled("nutrition") && (
-          <PlanSummaryCard
-            title="برنامه غذایی"
-            icon={Apple}
-            plan={dashboard.data.nutritionPlan}
-            emptyTitle="برنامه غذایی فعالی ندارید."
-            emptyDescription="مربی شما به‌زودی یک برنامه غذایی برایتان تنظیم می‌کند."
-            planKind="nutrition"
-          />
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {isEnabled("progress") && <ProgressDashboardWidget athleteId={athleteId} />}
-        {isEnabled("messages") && <CoachMessageCard currentUserId={athleteId} />}
-      </div>
+      {isEnabled("progress") && <ProgressDashboardWidget athleteId={athleteId} />}
+      {hasTrainer && isEnabled("messages") && <CoachMessageCard />}
     </div>
   );
 }

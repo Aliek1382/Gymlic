@@ -11,6 +11,7 @@ import { toPersianDigits } from "@/lib/persian";
 import { cn } from "@/lib/utils";
 import { useToggleWorkoutDay } from "../hooks/use-toggle-workout-day";
 import { useWeeklyWorkout } from "../hooks/use-weekly-workout";
+import { usePlanFocus, workoutSessionAnchor } from "../hooks/use-plan-focus";
 import { ExerciseTracking } from "./exercise-tracking";
 import { NutritionPlanSections } from "./nutrition-plan-sections";
 import { StructuredNutritionSections } from "./structured-nutrition-sections";
@@ -161,11 +162,13 @@ interface DayTick {
 }
 
 function PlanSection({
+  anchor,
   section,
   isToday,
   tick,
   trackingPlan, sectionIndex,
 }: {
+  anchor?: string;
   trackingPlan?: string;
   sectionIndex: number;
   section: ParsedSection;
@@ -178,8 +181,10 @@ function PlanSection({
 
   return (
     <section
+      id={anchor}
+      tabIndex={anchor ? -1 : undefined}
       className={cn(
-        "overflow-hidden rounded-xl border border-border",
+        "scroll-mt-24 overflow-hidden rounded-xl border border-border focus-visible:ring-2 focus-visible:ring-ring",
         isToday && "border-primary ring-1 ring-primary/30"
       )}
     >
@@ -285,6 +290,7 @@ function WorkoutPlanSections({
   const ticksEnabled = isActivePlan && dayLogging;
   const weeklyWorkout = useWeeklyWorkout(ticksEnabled);
   const toggleDay = useToggleWorkoutDay(planId);
+  usePlanFocus(ticksEnabled ? `workout-${planId}` : undefined, sections.length > 0);
 
   if (builderMode === "structured" && structuredDays.isLoading) {
     return <p className="text-sm text-muted-foreground">در حال بارگذاری برنامه...</p>;
@@ -322,9 +328,12 @@ function WorkoutPlanSections({
 
   const isScheduled = (section: ParsedSection) =>
     !ticksEnabled || keys.has(keyOf(section) ?? "");
-  const todaysSection = today !== null && sections.some(
-    section => isScheduled(section) && headingWeekday(section.heading) === today
-  );
+  const scheduledSections = sections.filter(section => keyOf(section) && isScheduled(section));
+  const isRestDay = today !== null && scheduledSections.length > 0
+    && scheduledSections.every(section => {
+      const weekday = headingWeekday(section.heading);
+      return weekday && weekday !== today;
+    });
 
   return (
     <div className="space-y-2">
@@ -336,7 +345,7 @@ function WorkoutPlanSections({
       )}
 
       {ticksEnabled && weeklyWorkout.isError && <p className="text-sm text-destructive">دریافت وضعیت جلسات ممکن نشد. <button className="underline" onClick={() => void weeklyWorkout.refetch()}>تلاش دوباره</button></p>}
-      {today !== null && (!ticksEnabled || weekly) && !todaysSection && (
+      {isRestDay && (
         <p className="rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
           امروز {today} است و در این برنامه تمرینی برای امروز ثبت نشده — روز استراحت.
         </p>
@@ -345,6 +354,7 @@ function WorkoutPlanSections({
       {sections.map((section, index) => (
         <PlanSection
           key={index}
+          anchor={ticksEnabled ? workoutSessionAnchor(planId, index) : undefined}
           trackingPlan={ticksEnabled && (builderMode === "text" || isScheduled(section)) ? planId : undefined}
           sectionIndex={index}
           section={section}

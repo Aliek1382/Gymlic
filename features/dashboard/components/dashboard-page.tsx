@@ -46,6 +46,8 @@ export function DashboardPage() {
           athleteName={name}
           trainerName={context.trainerName}
           trainerVerified={context.trainerVerified}
+          hasTrainer={context.hasTrainer}
+          clubName={context.activeMembership?.clubName}
         />
       ) : null}
     </RoleGate>

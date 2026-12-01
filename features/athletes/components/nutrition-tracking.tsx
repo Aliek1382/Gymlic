@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -10,28 +10,15 @@ import { api } from "@/lib/api/client";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { parseIsoDate } from "@/lib/iso-date";
 import { formatNumber, formatPersianDate } from "@/lib/persian";
+import { useNutritionTracking, type Meal, type MealLog, type MealResult } from "../hooks/use-nutrition-tracking";
+import { mealTrackingAnchor, usePlanFocus } from "../hooks/use-plan-focus";
 
-const labels = { followed: "طبق برنامه", changed: "با تغییر", skipped: "انجام نشد" } as const;
-type Result = keyof typeof labels;
-type Meal = { meal_key: string; meal_name: string };
-type Log = { meal_key: string; logged_on: string; result: Result; note: string; meal_name?: string | null };
-type Tracking = {
-  available: true;
-  title: string;
-  today: string;
-  has_previous: boolean;
-  historical: boolean;
-  plan_id: string;
-  plans: { id: string; title: string; started: string; ended: string | null }[];
-  dates: string[];
-  meals: Meal[];
-  logs: Log[];
-  reminders: Record<string, string | null>;
-};
+const labels: Record<MealResult, string> = { followed: "طبق برنامه", changed: "با تغییر", skipped: "انجام نشد" };
 
-function MealEntry({ meal, log, reminder, day, path, refresh }: {
+function MealEntry({ anchor, meal, log, reminder, day, path, refresh }: {
+  anchor: string;
   meal: Meal;
-  log?: Log;
+  log?: MealLog;
   reminder?: string | null;
   day: string;
   path: string;
@@ -45,17 +32,17 @@ function MealEntry({ meal, log, reminder, day, path, refresh }: {
     onError: error => toast.error(getErrorMessage(error, "ذخیرهٔ وعده انجام نشد.")),
   });
 
-  function logMeal(result: Result | null, message = "") {
+  function logMeal(result: MealResult | null, message = "") {
     save.mutate({ endpoint: "/log", body: { date: day, result, note: message } });
   }
 
-  return <div className="space-y-2 border-t py-3">
+  return <div id={anchor} tabIndex={-1} className="scroll-mt-24 space-y-2 border-t py-3 focus-visible:ring-2 focus-visible:ring-ring">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="font-medium">{meal.meal_name}</h3>
       <span className="text-xs text-muted-foreground">{log ? labels[log.result] : "بدون ثبت"}</span>
     </div>
     <div className="flex flex-wrap gap-2">
-      {(Object.keys(labels) as Result[]).map(result => <Button key={result} size="sm"
+      {(Object.keys(labels) as MealResult[]).map(result => <Button key={result} size="sm"
         variant={log?.result === result ? "secondary" : "outline"} aria-pressed={log?.result === result}
         disabled={save.isPending} onClick={() => {
           setNote(result === "changed" ? log?.note ?? "" : null);
@@ -97,18 +84,11 @@ export function NutritionTracking({ planId, athleteId, viewerId }: {
   const [chosenPlan, setChosenPlan] = useState("");
   const [selected, setSelected] = useState("");
   const [weeksAgo, setWeeksAgo] = useState(0);
-  const path = planId ? `/plans/nutrition/${planId}/tracking` : `/athletes/${athleteId}/nutrition-tracking`;
-  const queryKey = ["nutrition-tracking", viewerId, path, chosenPlan, weeksAgo];
   const cache = useQueryClient();
-  const query = useQuery({
-    queryKey,
-    enabled: !!viewerId,
-    queryFn: () => api.get<Tracking | { available: false }>(`${path}?${new URLSearchParams({ weeks_ago: String(weeksAgo), ...(chosenPlan ? { plan_id: chosenPlan } : {}) })}`),
-    placeholderData: keepPreviousData,
-    staleTime: 0,
-    refetchOnWindowFocus: true,
-  });
+  const { path, queryKey, query } = useNutritionTracking({ planId, athleteId, viewerId, chosenPlan, weeksAgo });
   const data = query.data;
+  const anchor = planId ? mealTrackingAnchor(planId) : undefined;
+  usePlanFocus(anchor, !!data?.available && !query.isError && !query.isPlaceholderData);
   if (query.isError) return <p className="text-sm text-destructive">
     دریافت ثبت وعده‌ها انجام نشد. <button className="underline" onClick={() => void query.refetch()}>تلاش دوباره</button>
   </p>;
@@ -126,7 +106,7 @@ export function NutritionTracking({ planId, athleteId, viewerId }: {
   const changed = logs.filter(log => log.result === "changed").length;
   const total = data.meals.length * data.dates.length + oldMeals.length;
   const percent = logs.length ? Math.round(followed / logs.length * 100) : null;
-  return <section className="space-y-3 rounded-xl border bg-background p-4">
+  return <section id={anchor} tabIndex={anchor ? -1 : undefined} className="scroll-mt-24 space-y-3 rounded-xl border bg-background p-4 focus-visible:ring-2 focus-visible:ring-ring">
     <h2 className="font-semibold">{planId ? "ثبت وعده‌ها و پایبندی غذایی" : "سابقه و پایبندی تغذیه"}</h2>
     {!planId && <label className="flex flex-wrap items-center gap-2 text-sm">برنامهٔ غذایی
       <select aria-label="برنامهٔ غذایی" className="max-w-full rounded-md border bg-background p-2" value={chosenPlan || data.plan_id}
@@ -162,7 +142,8 @@ export function NutritionTracking({ planId, athleteId, viewerId }: {
       </label>}
       {mealsForDay.map(meal => {
         const log = logs.find(l => l.logged_on === day && l.meal_key === meal.meal_key);
-        return planId && weeksAgo === 0 && mealKeys.has(meal.meal_key) ? <MealEntry key={day + meal.meal_key} meal={meal} log={log}
+        return planId && weeksAgo === 0 && mealKeys.has(meal.meal_key) ? <MealEntry key={day + meal.meal_key}
+          anchor={mealTrackingAnchor(planId, meal.meal_key)} meal={meal} log={log}
           day={day} reminder={data.reminders[meal.meal_key]} path={`${path}/${meal.meal_key}`}
           refresh={() => cache.invalidateQueries({ queryKey })} />
           : <div key={meal.meal_key} className="border-t pt-2 text-sm">
