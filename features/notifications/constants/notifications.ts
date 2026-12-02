@@ -34,3 +34,13 @@ export const NOTIFICATION_ICON: Record<NotificationType, LucideIcon> = {
   message: MessageCircle,
   ticket: Ticket,
 };
+
+export function notificationActionLabel(type: NotificationType, link: string | null): string | null {
+  if (!link) return null;
+  if (type === "measurement_recorded" && link.startsWith("/athletes/profile?")) return "مشاهدهٔ اندازه‌گیری";
+  if ((type === "workout_completed" || type === "nutrition_completed")
+      && (link.startsWith("/workout-programs?") || link.startsWith("/nutrition-programs?"))) return "مشاهدهٔ برنامه";
+  if (link.startsWith("/athletes/profile?")
+      && (type === "invitation_accepted" || type === "workout_completed" || type === "nutrition_completed")) return "مشاهدهٔ پرونده";
+  return null;
+}

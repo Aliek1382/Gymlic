@@ -31,6 +31,10 @@ import { STREAK_MIN_SESSIONS } from "../utils/streak";
 import { PlanDialog } from "./plan-dialog";
 import { RemoveAthleteButton } from "./remove-athlete-button";
 
+const inviteExpiryDate = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+  timeZone: "Asia/Tehran", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+
 function StreakBadge({ weeks }: { weeks: number }) {
   if (weeks <= 0) return null;
 
@@ -80,10 +84,17 @@ export function AthleteList() {
   // Read only after mount so the server-rendered markup (which has no
   // `window`) matches the client's first render.
   const [origin, setOrigin] = useState("");
+  const [now, setNow] = useState<number | null>(null);
   useEffect(() => setOrigin(window.location.origin), []);
 
   const hasAthletes = (athletes.data?.length ?? 0) > 0;
   const hasPendingInvites = (pendingInvites.data?.length ?? 0) > 0;
+  useEffect(() => {
+    if (!hasPendingInvites) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [hasPendingInvites]);
 
   const filteredPendingInvites = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -181,88 +192,100 @@ export function AthleteList() {
       {filteredPendingInvites.length > 0 && (
         <Card className="gap-4 py-5">
           <div className="px-6">
-            <CardTitle className="text-base">دعوت‌های در انتظار</CardTitle>
+            <CardTitle className="text-base">دعوت‌های پذیرفته‌نشده</CardTitle>
           </div>
           <div className="space-y-2 px-6">
-            {filteredPendingInvites.map((invite) => (
-              <div
-                key={invite.id}
-                className="flex flex-col gap-3 rounded-xl border border-border p-4 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="flex items-center gap-3">
-                  <Avatar className="size-9">
-                    <AvatarFallback className="text-xs">
-                      {invite.name.slice(0, 2)}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div>
-                    <p className="text-sm font-medium text-foreground">
-                      {invite.name}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {invite.heightCm
-                        ? `قد: ${toPersianDigits(invite.heightCm)} سانتی‌متر`
-                        : ""}
-                      {invite.heightCm && invite.weightKg ? " · " : ""}
-                      {invite.weightKg
-                        ? `وزن: ${toPersianDigits(invite.weightKg)} کیلوگرم`
-                        : ""}
-                    </p>
-                    {(invite.workoutPlanCount > 0 || invite.nutritionPlanCount > 0) && (
+            {filteredPendingInvites.map((invite) => {
+              const expiry = new Date(invite.expiresAtEpoch ? invite.expiresAtEpoch * 1000 : invite.expiresAt);
+              const hasExpiry = Number.isFinite(expiry.getTime());
+              const remaining = now !== null && hasExpiry ? expiry.getTime() - now : null;
+              const expired = remaining !== null && remaining <= 0;
+              const dueSoon = remaining !== null && remaining > 0 && remaining <= 86_400_000;
+              return (
+                <div
+                  key={invite.id}
+                  className="flex flex-col gap-3 rounded-xl border border-border p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex items-center gap-3">
+                    <Avatar className="size-9">
+                      <AvatarFallback className="text-xs">
+                        {invite.name.slice(0, 2)}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div>
+                      <p className="text-sm font-medium text-foreground">
+                        {invite.name}
+                      </p>
+                      {hasExpiry && <p className="text-xs text-muted-foreground">
+                        پایان اعتبار · <time dateTime={expiry.toISOString()}>{inviteExpiryDate.format(expiry)}</time>
+                      </p>}
                       <p className="text-xs text-muted-foreground">
-                        {toPersianDigits(invite.workoutPlanCount)} برنامه تمرینی ·{" "}
-                        {toPersianDigits(invite.nutritionPlanCount)} برنامه غذایی
+                        {invite.heightCm
+                          ? `قد: ${toPersianDigits(invite.heightCm)} سانتی‌متر`
+                          : ""}
+                        {invite.heightCm && invite.weightKg ? " · " : ""}
+                        {invite.weightKg
+                          ? `وزن: ${toPersianDigits(invite.weightKg)} کیلوگرم`
+                          : ""}
                       </p>
-                    )}
-                    {invite.phone && (
-                      <p className="text-xs text-muted-foreground" dir="ltr">
-                        {invite.phone}
-                      </p>
-                    )}
+                      {(invite.workoutPlanCount > 0 || invite.nutritionPlanCount > 0) && (
+                        <p className="text-xs text-muted-foreground">
+                          {toPersianDigits(invite.workoutPlanCount)} برنامه تمرینی ·{" "}
+                          {toPersianDigits(invite.nutritionPlanCount)} برنامه غذایی
+                        </p>
+                      )}
+                      {invite.phone && (
+                        <p className="text-xs text-muted-foreground" dir="ltr">
+                          {invite.phone}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={expired ? "destructive" : dueSoon ? "warning" : "secondary"}>
+                      <Clock className="size-3" />
+                      {expired ? "منقضی‌شده" : dueSoon ? "کمتر از یک روز تا انقضا" : "در انتظار پذیرش"}
+                    </Badge>
+                    {!expired && <>
+                      <PlanDialog
+                        kind="workout"
+                        target={{ invitationId: invite.id }}
+                        athleteName={invite.name}
+                      />
+                      <PlanDialog
+                        kind="nutrition"
+                        target={{ invitationId: invite.id }}
+                        athleteName={invite.name}
+                      />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={async () => {
+                          await navigator.clipboard.writeText(
+                            `${window.location.origin}/join/${invite.code}`
+                          );
+                          toast.success("لینک دعوت کپی شد.");
+                        }}
+                      >
+                        <Copy />
+                        کپی لینک
+                      </Button>
+                      {origin && (
+                        <InviteShareButtons
+                          link={`${origin}/join/${invite.code}`}
+                          phone={invite.phone}
+                        />
+                      )}
+                    </>}
+                    <RemoveAthleteButton
+                      athleteName={invite.name}
+                      description="این دعوت لغو می‌شود و لینک آن دیگر کار نخواهد کرد."
+                      onConfirm={() => revokeInvite.mutateAsync(invite.id)}
+                    />
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="warning">
-                    <Clock className="size-3" />
-                    در انتظار پذیرش
-                  </Badge>
-                  <PlanDialog
-                    kind="workout"
-                    target={{ invitationId: invite.id }}
-                    athleteName={invite.name}
-                  />
-                  <PlanDialog
-                    kind="nutrition"
-                    target={{ invitationId: invite.id }}
-                    athleteName={invite.name}
-                  />
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={async () => {
-                      await navigator.clipboard.writeText(
-                        `${window.location.origin}/join/${invite.code}`
-                      );
-                      toast.success("لینک دعوت کپی شد.");
-                    }}
-                  >
-                    <Copy />
-                    کپی لینک
-                  </Button>
-                  {origin && (
-                    <InviteShareButtons
-                      link={`${origin}/join/${invite.code}`}
-                      phone={invite.phone}
-                    />
-                  )}
-                  <RemoveAthleteButton
-                    athleteName={invite.name}
-                    description="این دعوت لغو می‌شود و لینک آن دیگر کار نخواهد کرد."
-                    onConfirm={() => revokeInvite.mutateAsync(invite.id)}
-                  />
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </Card>
       )}

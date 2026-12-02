@@ -1,5 +1,7 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect } from "react";
 import { Minus, Ruler, TrendingDown, TrendingUp } from "lucide-react";
 
 import { Card, CardTitle } from "@/components/ui/card";
@@ -32,6 +34,21 @@ const DELTA_ICON: Record<MetricDelta["direction"], typeof TrendingUp> = {
   down: TrendingDown,
   flat: Minus,
 };
+
+function MeasurementNotificationTarget() {
+  const requested = useSearchParams().get("measurement");
+  useEffect(() => {
+    if (requested === null) return;
+    const target = document.getElementById(`measurement-${requested}`) ?? document.getElementById("measurement-history");
+    if (!target) return;
+    const frame = requestAnimationFrame(() => {
+      target.scrollIntoView({ block: "start" });
+      target.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [requested]);
+  return null;
+}
 
 function DeltaBadges({ deltas }: { deltas: EntryDeltas }) {
   const rows = (Object.keys(deltas) as (keyof EntryDeltas)[]).filter(
@@ -77,7 +94,8 @@ export function MeasurementLog({
   const descending = [...entries].reverse();
 
   return (
-    <Card className="gap-4 py-5">
+    <Card id="measurement-history" tabIndex={-1} className="scroll-mt-24 gap-4 py-5 focus-visible:ring-2 focus-visible:ring-ring">
+      <Suspense fallback={null}><MeasurementNotificationTarget /></Suspense>
       <div className="px-6">
         <CardTitle className="text-base">تاریخچه‌ی اندازه‌گیری‌ها</CardTitle>
       </div>
@@ -92,7 +110,9 @@ export function MeasurementLog({
           descending.map((entry) => (
             <div
               key={entry.id}
-              className="flex flex-col gap-2 rounded-xl border border-border p-3 sm:flex-row sm:items-center sm:justify-between"
+              id={`measurement-${entry.id}`}
+              tabIndex={-1}
+              className="scroll-mt-24 flex flex-col gap-2 rounded-xl border border-border p-3 focus-visible:ring-2 focus-visible:ring-ring sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">

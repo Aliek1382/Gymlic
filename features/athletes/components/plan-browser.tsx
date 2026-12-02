@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
@@ -95,16 +97,21 @@ export function PlanBrowser({
 }) {
   const Icon = ICON_BY_KIND[kind];
   const athletes = useAthletes();
+  const searchParams = useSearchParams();
+  const requestedAthleteId = searchParams.get("athlete");
+  const requestedPlanId = searchParams.get("plan");
+  const linkedAthlete = athletes.data?.find(athlete => athlete.id === requestedAthleteId);
   const [search, setSearch] = useState("");
   const [sortOrder, setSortOrder] = useState<AthleteSortOrder>("newest");
-  const [selectedAthlete, setSelectedAthlete] = useState<{
+  const [manualAthlete, setSelectedAthlete] = useState<{
     id: string;
     name: string;
     birthDate: string | null;
     avatarUrl: string | null;
   } | null>(null);
-  const [selectedPlan, setSelectedPlan] = useState<PlanEntry | null>(null);
+  const [manualPlan, setSelectedPlan] = useState<PlanEntry | null>(null);
   const [editingPlan, setEditingPlan] = useState<PlanEntry | null>(null);
+  const selectedAthlete = requestedAthleteId ? linkedAthlete : manualAthlete;
 
   const filteredAthletes = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -134,6 +141,8 @@ export function PlanBrowser({
     { athleteId: selectedAthlete?.id ?? "" },
     !!selectedAthlete
   );
+  const linkedPlan = linkedAthlete ? plans.data?.find(plan => plan.id === requestedPlanId) : undefined;
+  const selectedPlan = requestedPlanId ? linkedPlan : manualPlan;
   const savePlan = useSavePlan(kind, { athleteId: selectedAthlete?.id ?? "" });
   const completePlan = useCompletePlan(kind, {
     athleteId: selectedAthlete?.id ?? "",
@@ -181,6 +190,14 @@ export function PlanBrowser({
     editForm.setValue("description", next, { shouldDirty: true });
   }
 
+  function clearPlanLink(clearAthlete: boolean) {
+    if (!requestedPlanId && !(clearAthlete && requestedAthleteId)) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("plan");
+    if (clearAthlete) url.searchParams.delete("athlete");
+    window.history.replaceState(null, "", url);
+  }
+
   async function handleComplete(planId: string) {
     try {
       await completePlan.mutateAsync(planId);
@@ -219,11 +236,17 @@ export function PlanBrowser({
   if (selectedAthlete) {
     return (
       <div className="space-y-4">
-        <Button variant="outline" size="sm" onClick={() => setSelectedAthlete(null)}>
+        <Button variant="outline" size="sm" onClick={() => {
+          clearPlanLink(true);
+          setSelectedAthlete(null);
+        }}>
           <ChevronLeft />
           بازگشت به لیست ورزشکاران
         </Button>
 
+        {linkedAthlete && requestedPlanId && plans.isSuccess && !linkedPlan && (
+          <p role="status" className="text-sm text-muted-foreground">برنامهٔ این اعلان در دسترس نیست. برنامه‌های موجود ورزشکار در ادامه آمده‌اند.</p>
+        )}
         <Card className="gap-4 py-5">
           <div className="px-6">
             <CardTitle className="text-base">
@@ -308,7 +331,11 @@ export function PlanBrowser({
 
         <Dialog
           open={!!selectedPlan}
-          onOpenChange={(open) => !open && setSelectedPlan(null)}
+          onOpenChange={(open) => {
+            if (open) return;
+            clearPlanLink(false);
+            setSelectedPlan(null);
+          }}
         >
           {selectedPlan && (
             <DialogContent
@@ -321,6 +348,11 @@ export function PlanBrowser({
                   {formatPersianDate(new Date(selectedPlan.assignedAt))}
                 </DialogDescription>
               </DialogHeader>
+              {selectedPlan.status === "completed" && (
+                <Button asChild size="sm" variant="outline" className="w-fit">
+                  <Link href={`/athletes/profile?id=${selectedAthlete.id}`}>پروندهٔ ورزشکار و ثبت برنامهٔ جدید</Link>
+                </Button>
+              )}
               <PlanSections
                 planId={selectedPlan.id}
                 description={selectedPlan.description}
@@ -542,6 +574,9 @@ export function PlanBrowser({
 
   return (
     <div className="space-y-4">
+      {requestedAthleteId && (
+        <p role="status" className="text-sm text-muted-foreground">پروندهٔ مربوط به این اعلان در فهرست فعلی شما نیست.</p>
+      )}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -584,7 +619,10 @@ export function PlanBrowser({
               <button
                 key={athlete.id}
                 type="button"
-                onClick={() => setSelectedAthlete(athlete)}
+                onClick={() => {
+                  clearPlanLink(true);
+                  setSelectedAthlete(athlete);
+                }}
                 className="flex w-full items-center gap-3 rounded-xl border border-border p-4 text-right transition-colors hover:bg-muted/50"
               >
                 <Avatar className="size-9">

@@ -1,7 +1,9 @@
 "use client";
 
+import { Suspense } from "react";
 import { RoleGate } from "@/features/authentication/components/role-gate";
 import { useAuthContext } from "@/features/authentication/hooks/use-auth-context";
+import { TableCardSkeleton } from "@/features/dashboard/components/shared/dashboard-skeleton";
 import { PlanBrowser } from "./plan-browser";
 
 const COPY = {
@@ -34,12 +36,14 @@ export function PlanBrowserPage({ kind }: { kind: "workout" | "nutrition" }) {
         </div>
 
         {context && (
-          <PlanBrowser
-            kind={kind}
-            currentUserId={context.userId}
-            trainerName={trainerName}
-            trainerAvatarUrl={context.avatarUrl}
-          />
+          <Suspense fallback={<TableCardSkeleton />}>
+            <PlanBrowser
+              kind={kind}
+              currentUserId={context.userId}
+              trainerName={trainerName}
+              trainerAvatarUrl={context.avatarUrl}
+            />
+          </Suspense>
         )}
       </div>
     </RoleGate>

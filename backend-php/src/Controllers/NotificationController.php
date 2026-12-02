@@ -5,6 +5,7 @@ namespace Gymlic\Controllers;
 
 use Gymlic\Auth;
 use Gymlic\Cast;
+use Gymlic\CoachingLinks;
 use Gymlic\Database;
 use Gymlic\Response;
 use Gymlic\Uuid;
@@ -26,7 +27,7 @@ final class NotificationController
         );
         $stmt->execute(['id' => $user['id']]);
 
-        Response::ok(['items' => self::decode($stmt->fetchAll())]);
+        Response::ok(['items' => self::decode($stmt->fetchAll(), $user)]);
     }
 
     /**
@@ -52,7 +53,7 @@ final class NotificationController
         $rows = $stmt->fetchAll();
 
         Response::ok([
-            'items'       => self::decode($rows),
+            'items'       => self::decode($rows, $user),
             'next_cursor' => count($rows) === self::ARCHIVE_PAGE_SIZE ? end($rows)['created_at'] : null,
         ]);
     }
@@ -123,8 +124,40 @@ final class NotificationController
     }
 
     /** metadata is a JSON column; hand the client an object, not a string. */
-    private static function decode(array $rows): array
+    private static function decode(array $rows, array $user): array
     {
-        return Cast::json($rows);
+        $rows = Cast::json($rows);
+        if ($user['account_type'] !== 'trainer') {
+            return $rows;
+        }
+
+        // Repair coaching destinations from before the static export. A past invite
+        // only links to a profile when the athlete is still on this trainer's roster.
+        $legacy = [];
+        foreach ($rows as $index => $row) {
+            $athleteId = $row['actor_id'];
+            if ($athleteId !== null && (
+                ($row['type'] === 'invitation_accepted' && $row['link'] === null)
+                || (in_array($row['type'], ['workout_completed', 'nutrition_completed', 'measurement_recorded'], true)
+                    && $row['link'] === '/athletes/' . $athleteId)
+            )) {
+                $legacy[$index] = $athleteId;
+            }
+        }
+        if ($legacy === []) {
+            return $rows;
+        }
+        $ids = array_values(array_unique($legacy));
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = Database::connection()->prepare("SELECT athlete_id FROM trainer_athletes
+            WHERE trainer_id = ? AND status = 'active' AND athlete_id IN ($in)");
+        $stmt->execute([$user['id'], ...$ids]);
+        $active = array_fill_keys($stmt->fetchAll(\PDO::FETCH_COLUMN), true);
+
+        foreach ($legacy as $index => $athleteId) {
+            $params = $rows[$index]['type'] === 'measurement_recorded' ? ['measurement' => ''] : [];
+            $rows[$index]['link'] = isset($active[$athleteId]) ? CoachingLinks::athlete($athleteId, $params) : null;
+        }
+        return $rows;
     }
 }
