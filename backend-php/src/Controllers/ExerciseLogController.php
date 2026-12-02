@@ -9,6 +9,8 @@ use Gymlic\Database;
 use Gymlic\ExerciseHistoryLinks;
 use Gymlic\Limits;
 use Gymlic\Response;
+use Gymlic\TrainingAdherence;
+use Gymlic\TrainingWeek;
 use Gymlic\Validate;
 
 final class ExerciseLogController
@@ -101,9 +103,10 @@ final class ExerciseLogController
     {
         $user = Auth::requireUser();
         $pdo = Database::connection();
-        $stmt = $pdo->prepare("SELECT 1 FROM workout_assignments WHERE id = ? AND athlete_id = ? AND status = 'active'");
+        $stmt = $pdo->prepare("SELECT * FROM workout_assignments WHERE id = ? AND athlete_id = ? AND status = 'active'");
         $stmt->execute([$params['id'], $user['id']]);
-        Acl::require((bool) $stmt->fetchColumn());
+        $plan = $stmt->fetch();
+        Acl::require($plan !== false);
         if (!Database::hasTable('exercise_logs')) {
             Response::error(503, 'migration_required', 'به‌روزرسانی دیتابیس ثبت ست‌ها لازم است.');
             return;
@@ -123,6 +126,21 @@ final class ExerciseLogController
             || !is_bool($done) || !is_array($sets) || !array_is_list($sets) || count($sets) > 100) {
             Response::error(422, 'invalid_log', 'اطلاعات ثبت حرکت معتبر نیست.');
             return;
+        }
+        if (isset($plan['schedule_mode'])) {
+            $entry = $pdo->prepare('SELECT e.day_id FROM workout_plan_exercises e
+                JOIN workout_plan_days d ON d.id=e.day_id WHERE e.id=? AND d.assignment_id=?');
+            $entry->execute([$slot, $plan['id']]);
+            $dayId = $entry->fetchColumn();
+            $days = TrainingAdherence::loadDays($pdo, [$plan['id']])[$plan['id']] ?? [];
+            $released = array_filter(TrainingAdherence::sessions($plan, $days, $day),
+                static fn (array $session): bool => $session['released']);
+            if ($dayId === false || $day > TrainingWeek::today()
+                || !in_array('day:' . $dayId, array_column($released, 'key'), true)
+                || InvoiceController::isLocked('workout_plan', $plan['id'])) {
+                Response::error(422, 'workout_session_unavailable', 'ثبت حرکت این جلسه در تاریخ انتخاب‌شده در دسترس نیست.');
+                return;
+            }
         }
         $clean = [];
         foreach ($sets as $set) {

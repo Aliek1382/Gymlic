@@ -379,6 +379,15 @@ final class Migrations
             'title' => 'اتصال سابقهٔ حرکات تمرینی',
             'check' => [['table', 'exercise_history_links']],
         ],
+        [
+            'id' => 'workout-plan-periods', 'file' => 'workout-plan-periods-update.sql',
+            'title' => 'زمان‌بندی برنامهٔ تمرینی هفتگی و چهار‌هفته‌ای',
+            'check' => [
+                ['column', 'workout_assignments', 'schedule_mode'],
+                ['column', 'workout_assignments', 'starts_on'],
+                ['column', 'workout_assignments', 'release_mode'],
+            ],
+        ],
     ];
 
     /**

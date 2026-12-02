@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatPersianDate } from "@/lib/persian";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { cn } from "@/lib/utils";
+import { parseIsoDate } from "@/lib/iso-date";
 import { LockedPlanCard } from "@/features/invoices/components/locked-plan-card";
 import { EmptyState } from "@/features/dashboard/components/shared/empty-state";
 import { useCompletePlan } from "../hooks/use-complete-plan";
@@ -27,6 +28,8 @@ import { PlanSections } from "./plan-sections";
 import type { PlanKind } from "../types/athlete-types";
 import type { NutritionPlanMeal } from "../types/nutrition-plan-builder-types";
 import type { WorkoutPlanDay } from "../types/workout-plan-builder-types";
+import { useWorkoutToday } from "../hooks/use-workout-today";
+import { WORKOUT_SCHEDULE_LABEL, workoutIsInEffect } from "../utils/workout-period";
 
 // Icon components can't cross the Server -> Client Component boundary as a
 // prop (only serializable values can), so it's picked here from `kind`
@@ -54,6 +57,7 @@ export function MyPlanList({
   trainerName?: string | null;
   trainerAvatarUrl?: string | null;
 }) {
+  const today = useWorkoutToday(kind === "workout");
   const plans = useMyPlans(kind);
   const completePlan = useCompletePlan(kind);
   const { plan: printingPlan, printPlan } = usePlanPrint();
@@ -94,11 +98,15 @@ export function MyPlanList({
   // doing right now," and shifts automatically the moment a newer active
   // plan is saved, since it's derived from assignedAt rather than tracked
   // as separate state.
-  const latestPlanId = plans.data.find((plan) => plan.status === "active")?.id;
+  const latestPlanId = plans.data.find((plan) =>
+    plan.status === "active" && workoutIsInEffect(plan.workoutSchedule, today))?.id;
+  const visiblePlans = kind === "workout"
+    ? [...plans.data].sort((a, b) => Number(b.id === latestPlanId) - Number(a.id === latestPlanId))
+    : plans.data;
 
   return (
     <div className="space-y-3">
-      {plans.data.map((plan) => (
+      {visiblePlans.map((plan) => (
         <Card
           key={plan.id}
           className={cn(
@@ -110,7 +118,9 @@ export function MyPlanList({
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
               <p className="font-medium text-foreground">{plan.title}</p>
               <p className="text-xs text-muted-foreground">
-                {formatPersianDate(new Date(plan.assignedAt))}
+                {plan.workoutSchedule
+                  ? `${WORKOUT_SCHEDULE_LABEL[plan.workoutSchedule.mode]} · شروع ${formatPersianDate(parseIsoDate(plan.workoutSchedule.startsOn))}`
+                  : formatPersianDate(new Date(plan.assignedAt))}
               </p>
             </div>
             {plan.locked && plan.invoice ? (
@@ -123,6 +133,8 @@ export function MyPlanList({
                 isActivePlan={plan.id === latestPlanId}
                 dayLogging={kind === "workout"}
                 builderMode={plan.builderMode}
+                schedule={plan.workoutSchedule}
+                athleteView
               />
             )}
             {kind === "workout" && plan.id === latestPlanId && !plan.locked && (
@@ -135,11 +147,14 @@ export function MyPlanList({
               {plan.id === latestPlanId && (
                 <Badge variant="info">آخرین برنامه</Badge>
               )}
+              {plan.status === "active" && plan.workoutSchedule && !workoutIsInEffect(plan.workoutSchedule, today) && (
+                <Badge variant="secondary">{plan.workoutSchedule.startsOn > today ? "شروع در آینده" : "پایان دوره"}</Badge>
+              )}
               {plan.status === "completed" && (
                 <Badge variant="success">تکمیل‌شده</Badge>
               )}
               {plan.locked && <Badge variant="warning">قفل تا پرداخت</Badge>}
-              {plan.status === "active" && !plan.locked && (
+              {plan.status === "active" && !plan.locked && workoutIsInEffect(plan.workoutSchedule, today) && (
                 <Button
                   size="sm"
                   variant="outline"

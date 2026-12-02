@@ -82,15 +82,15 @@ export function ExerciseHistory({ athleteId }: { athleteId: string }) {
   </section>;
 }
 
-export function ExerciseTracking({ planId, slot, exerciseKey, name }: {
-  planId: string; slot: string; exerciseKey: string; name: string;
+export function ExerciseTracking({ planId, slot, exerciseKey, name, logDate }: {
+  planId: string; slot: string; exerciseKey: string; name: string; logDate?: string;
 }) {
   const user = useProfile();
   const logs = useLogs(user.data?.id);
   const cache = useQueryClient();
   const [draft, setDraft] = useState<{kg: string; reps: string}[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const day = todayIso();
+  const day = logDate ?? todayIso();
   if (!logs.data?.available) return null;
   const items = logs.data.items;
   const current = items.find(l => l.assignment_id === planId && l.performed_on === day && l.slot_key === slot);

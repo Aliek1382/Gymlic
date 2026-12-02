@@ -11,6 +11,8 @@ use Gymlic\Limits;
 use Gymlic\Response;
 use Gymlic\Uuid;
 use Gymlic\Validate;
+use Gymlic\TrainingWeek;
+use Gymlic\WorkoutPeriod;
 
 /**
  * The structured half of a workout plan: workout_plan_days and
@@ -41,7 +43,13 @@ final class WorkoutPlanBuilderController
             }
         }
 
-        Response::ok(['items' => self::daysWithExercises($params['id'])]);
+        $days = self::daysWithExercises($params['id']);
+        if ($assignment['athlete_id'] === $user['id'] && isset($assignment['schedule_mode'])) {
+            $today = TrainingWeek::today();
+            $days = array_values(array_filter($days, static fn (array $day): bool =>
+                $day['exercises'] !== [] && WorkoutPeriod::released($assignment, $day, $today)));
+        }
+        Response::ok(['items' => $days]);
     }
 
     public static function createDay(array $params): void
@@ -53,6 +61,7 @@ final class WorkoutPlanBuilderController
         Limits::requirePlanVisible($assignment, $user['id']);
 
         $data = Validate::required(Validate::body(), ['day_number']);
+        self::validateScheduledDay($assignment, (int) ($data['week_number'] ?? 1), $data['day_name'] ?? null);
         $pdo = Database::connection();
 
         $stmt = $pdo->prepare(
@@ -90,6 +99,8 @@ final class WorkoutPlanBuilderController
         $day = self::dayOr404($params['id'], $params['dayId']);
 
         $data = Validate::body();
+        self::validateScheduledDay($assignment, (int) ($data['week_number'] ?? $day['week_number']),
+            array_key_exists('day_name', $data) ? $data['day_name'] : $day['day_name']);
         $fields = [];
         $bind = ['id' => $day['id']];
 
@@ -237,6 +248,7 @@ final class WorkoutPlanBuilderController
         $day = self::dayOr404($params['id'], $params['dayId']);
 
         $data = Validate::required(Validate::body(), ['day_number']);
+        self::validateScheduledDay($assignment, (int) ($data['week_number'] ?? $day['week_number']), $day['day_name']);
         $pdo = Database::connection();
 
         $stmt = $pdo->prepare(
@@ -276,6 +288,10 @@ final class WorkoutPlanBuilderController
         $data = Validate::required(Validate::body(), ['target_week_number']);
         $sourceWeek = (int) $params['weekNumber'];
         $targetWeek = (int) $data['target_week_number'];
+        if (isset($assignment['schedule_mode']) && $targetWeek === $sourceWeek) {
+            Response::error(422, 'same_workout_week', 'هفتهٔ مقصد را از هفتهٔ دیگری انتخاب کنید.');
+            return;
+        }
 
         $pdo = Database::connection();
         $stmt = $pdo->prepare(
@@ -290,30 +306,52 @@ final class WorkoutPlanBuilderController
             Response::error(404, 'not_found', 'This week has no days to copy.');
             return;
         }
-
-        $stmt = $pdo->prepare(
-            'SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_sort_order
-             FROM workout_plan_days WHERE assignment_id = :assignment_id'
-        );
-        $stmt->execute(['assignment_id' => $params['id']]);
-        $nextSortOrder = (int) $stmt->fetch()['next_sort_order'];
-
-        $newDayIds = [];
         foreach ($sourceDays as $sourceDay) {
-            $newDayId = Uuid::v4();
-            $pdo->prepare(
+            self::validateScheduledDay($assignment, $targetWeek, $sourceDay['day_name']);
+        }
+
+        $pdo->beginTransaction();
+        try {
+            if (isset($assignment['schedule_mode'])) {
+                // Serialize copies into this plan. A retry should leave the copied week intact.
+                $lock = $pdo->prepare('SELECT id FROM workout_assignments WHERE id = ? FOR UPDATE');
+                $lock->execute([$params['id']]);
+                $target = $pdo->prepare('SELECT 1 FROM workout_plan_days WHERE assignment_id = ? AND week_number = ? LIMIT 1');
+                $target->execute([$params['id'], $targetWeek]);
+                if ($target->fetchColumn() !== false) {
+                    $pdo->rollBack();
+                    Response::error(409, 'workout_week_exists', 'هفتهٔ مقصد جلسه دارد. یک هفتهٔ خالی انتخاب کنید.');
+                    return;
+                }
+            }
+            $stmt = $pdo->prepare(
+                'SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_sort_order
+                 FROM workout_plan_days WHERE assignment_id = :assignment_id'
+            );
+            $stmt->execute(['assignment_id' => $params['id']]);
+            $nextSortOrder = (int) $stmt->fetch()['next_sort_order'];
+            $newDayIds = [];
+            $insert = $pdo->prepare(
                 'INSERT INTO workout_plan_days (id, assignment_id, week_number, day_number, day_name, sort_order)
                  VALUES (:id, :assignment_id, :week_number, :day_number, :day_name, :sort_order)'
-            )->execute([
-                'id'            => $newDayId,
-                'assignment_id' => $params['id'],
-                'week_number'   => $targetWeek,
-                'day_number'    => $sourceDay['day_number'],
-                'day_name'      => $sourceDay['day_name'],
-                'sort_order'    => $nextSortOrder++,
-            ]);
-            $newDayIds[] = $newDayId;
-            self::copyExercisesToDay($sourceDay['id'], $newDayId);
+            );
+            foreach ($sourceDays as $sourceDay) {
+                $newDayId = Uuid::v4();
+                $insert->execute([
+                    'id'            => $newDayId,
+                    'assignment_id' => $params['id'],
+                    'week_number'   => $targetWeek,
+                    'day_number'    => $sourceDay['day_number'],
+                    'day_name'      => $sourceDay['day_name'],
+                    'sort_order'    => $nextSortOrder++,
+                ]);
+                $newDayIds[] = $newDayId;
+                self::copyExercisesToDay($sourceDay['id'], $newDayId);
+            }
+            $pdo->commit();
+        } catch (\Throwable $error) {
+            $pdo->rollBack();
+            throw $error;
         }
 
         Response::ok(['dayIds' => $newDayIds], 201);
@@ -407,6 +445,23 @@ final class WorkoutPlanBuilderController
         $pending = InvoiceController::pendingByItem(InvoiceController::itemTypeFor('workout'), [$assignment['id']]);
         if (isset($pending[$assignment['id']])) {
             Response::error(403, 'plan_locked', 'This plan is locked until its invoice is paid.');
+            exit;
+        }
+    }
+
+    private static function validateScheduledDay(array $plan, int $week, mixed $name): void
+    {
+        if (!isset($plan['schedule_mode'])) {
+            return;
+        }
+        $draft = $plan['status'] === 'draft';
+        $maxWeek = !$draft && $plan['schedule_mode'] === 'weekly' ? 1 : 4;
+        if ($week < 1 || $week > $maxWeek) {
+            Response::error(422, 'invalid_workout_week', 'هفتهٔ جلسه خارج از بازهٔ این برنامه است.');
+            exit;
+        }
+        if (!$draft && (!is_string($name) || TrainingWeek::headingWeekday($name) === null)) {
+            Response::error(422, 'invalid_workout_weekday', 'برای جلسه یک روز هفته انتخاب کنید.');
             exit;
         }
     }

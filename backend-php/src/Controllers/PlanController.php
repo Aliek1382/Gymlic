@@ -12,6 +12,8 @@ use Gymlic\PointsService;
 use Gymlic\Response;
 use Gymlic\Uuid;
 use Gymlic\Validate;
+use Gymlic\TrainingWeek;
+use Gymlic\WorkoutPeriod;
 use Gymlic\Templates;
 use Gymlic\ContentLibrary;
 
@@ -90,10 +92,10 @@ final class PlanController
         $user = Auth::requireUser();
         $table = self::table($params['kind']);
 
+        $order = $params['kind'] === 'workout' ? WorkoutPeriod::newestSql() : ' ORDER BY assigned_at DESC, id DESC';
         $stmt = Database::connection()->prepare(
             "SELECT " . self::columns($params['kind']) . " FROM {$table}
-             WHERE athlete_id = :athlete_id AND status <> 'draft' AND is_template = 0
-             ORDER BY assigned_at DESC, id DESC"
+             WHERE athlete_id = :athlete_id AND status <> 'draft' AND is_template = 0" . $order
         );
         $stmt->execute(['athlete_id' => $user['id']]);
 
@@ -174,17 +176,35 @@ final class PlanController
             Acl::require($existing['trainer_id'] === $user['id'], 'Only the plan\'s trainer can edit it.');
             Limits::requirePlanVisible($existing, $user['id']);
 
-            $pdo->prepare(
-                "UPDATE {$table} SET title = :title, description = :description, status = :status WHERE id = :id"
-            )->execute([
+            $fields = [
                 'title'       => (string) $data['title'],
                 'description' => Validate::nullableString($data['description'] ?? null),
                 'status'      => $status,
-                'id'          => $data['id'],
-            ]);
+            ];
+            $publishing = $existing['status'] === 'draft' && $status === 'active';
+            $schedule = $kind === 'workout' ? self::scheduleFields($data, $existing) : [];
+            if ($kind === 'workout' && $existing['status'] === 'draft') {
+                $publishedSchedule = $schedule ?: $existing;
+                if ($publishing && isset($publishedSchedule['schedule_mode'])) {
+                    $error = WorkoutPeriod::publicationError($pdo, $existing['id'], $publishedSchedule);
+                    if ($error !== null) {
+                        Response::error(422, 'invalid_workout_sessions', $error);
+                        return;
+                    }
+                }
+                $fields += $schedule;
+                if ($schedule !== []) {
+                    $fields['builder_mode'] = 'structured';
+                }
+            }
+            $set = implode(', ', array_map(static fn (string $field): string => "{$field} = :{$field}", array_keys($fields)));
+            // Atomically guard draft publication so a repeated submit sends one notice.
+            $statusGuard = $existing['status'] === 'draft' ? " AND status = 'draft'" : '';
+            $stmt = $pdo->prepare("UPDATE {$table} SET {$set} WHERE id = :id{$statusGuard}");
+            $stmt->execute($fields + ['id' => $existing['id']]);
 
             // Sending a draft for the first time is what the athlete gets told about.
-            if ($existing['status'] === 'draft' && $status === 'active' && $existing['athlete_id'] !== null) {
+            if ($publishing && $stmt->rowCount() > 0 && $existing['athlete_id'] !== null) {
                 self::notifyAssigned($user, $kind, $existing['athlete_id'], (string) $data['title']);
             }
 
@@ -209,11 +229,13 @@ final class PlanController
             $clubId = self::trainerClubId($user['id']);
         }
 
+        $schedule = $kind === 'workout' ? self::scheduleFields($data) : [];
+        if ($status === 'active' && isset($schedule['schedule_mode'])) {
+            Response::error(422, 'workout_draft_required', 'ابتدا جلسه‌های برنامه را در پیش‌نویس بسازید.');
+            return;
+        }
         $id = Uuid::v4();
-        $pdo->prepare(
-            "INSERT INTO {$table} (id, club_id, trainer_id, athlete_id, invitation_id, title, description, status)
-             VALUES (:id, :club_id, :trainer_id, :athlete_id, :invitation_id, :title, :description, :status)"
-        )->execute([
+        $fields = [
             'id'            => $id,
             'club_id'       => $clubId,
             'trainer_id'    => $user['id'],
@@ -222,7 +244,13 @@ final class PlanController
             'title'         => (string) $data['title'],
             'description'   => Validate::nullableString($data['description'] ?? null),
             'status'        => $status,
-        ]);
+        ] + $schedule;
+        if ($schedule !== []) {
+            $fields['builder_mode'] = 'structured';
+        }
+        $columns = implode(', ', array_keys($fields));
+        $parameters = ':' . implode(', :', array_keys($fields));
+        $pdo->prepare("INSERT INTO {$table} ({$columns}) VALUES ({$parameters})")->execute($fields);
 
         // Only brand-new plans earn points; the edit and draft-to-active
         // branch above returns before reaching here.
@@ -233,6 +261,30 @@ final class PlanController
         }
 
         Response::ok(['id' => $id], 201);
+    }
+
+    private static function scheduleFields(array $data, ?array $existing = null): array
+    {
+        if (!array_key_exists('schedule_mode', $data)) {
+            return [];
+        }
+        if (!WorkoutPeriod::ready()) {
+            Response::error(503, 'migration_required', 'به‌روزرسانی زمان‌بندی برنامهٔ تمرینی را در پنل مدیریت اجرا کنید.');
+            exit;
+        }
+        $mode = $data['schedule_mode'];
+        $date = $data['starts_on'] ?? null;
+        $release = $data['release_mode'] ?? 'all';
+        if (!in_array($mode, ['weekly', 'four_week'], true) || !WorkoutPeriod::validDate($date)
+            || !in_array($release, ['all', 'weekly', 'daily'], true) || ($mode === 'weekly' && $release !== 'all')) {
+            Response::error(422, 'invalid_workout_period', 'نوع برنامه، تاریخ شروع یا زمان انتشار معتبر نیست.');
+            exit;
+        }
+        if ($existing !== null && ($existing['status'] !== 'draft' || (int) $existing['is_template'] === 1)) {
+            Response::error(409, 'workout_period_published', 'بازه و زمان انتشار برنامه پس از ثبت نهایی قفل می‌شود.');
+            exit;
+        }
+        return ['schedule_mode' => $mode, 'starts_on' => $date, 'release_mode' => $release];
     }
 
     /** complete_workout_assignment / complete_nutrition_assignment (0015). */
@@ -247,6 +299,14 @@ final class PlanController
             $plan['trainer_id'] === $user['id'] || $plan['athlete_id'] === $user['id'],
             'Only this plan\'s trainer or athlete can complete it.'
         );
+        if ($plan['athlete_id'] === $user['id'] && isset($plan['schedule_mode'])) {
+            $week = WorkoutPeriod::weekNumber($plan, TrainingWeek::today());
+            if ($week === 0 || ($plan['schedule_mode'] === 'four_week' && $week > 4)
+                || InvoiceController::isLocked('workout_plan', $plan['id'])) {
+                Response::error(422, 'workout_period_inactive', 'این برنامه در حال حاضر قابل ثبت به‌عنوان تکمیل‌شده نیست.');
+                return;
+            }
+        }
 
         $pdo = Database::connection();
         $stmt = $pdo->prepare("UPDATE {$table} SET status = 'completed' WHERE id = :id AND status = 'active'");
@@ -528,7 +588,8 @@ final class PlanController
 
     private static function columns(string $kind): string
     {
-        return self::COLUMNS . ', ' . self::builderModeColumn($kind);
+        return self::COLUMNS . ', ' . self::builderModeColumn($kind)
+            . ($kind === 'workout' ? WorkoutPeriod::viewColumns() : '');
     }
 
     /**

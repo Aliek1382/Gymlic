@@ -1,13 +1,16 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useId, useState } from "react";
+import Link from "next/link";
 import { Check, Circle } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getErrorMessage } from "@/lib/get-error-message";
-import { toPersianDigits } from "@/lib/persian";
+import { formatPersianDate, toPersianDigits } from "@/lib/persian";
+import { parseIsoDate } from "@/lib/iso-date";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { useToggleWorkoutDay } from "../hooks/use-toggle-workout-day";
 import { useWeeklyWorkout } from "../hooks/use-weekly-workout";
@@ -24,13 +27,16 @@ import {
   type ParsedSection,
   type PlanTechnique,
 } from "../utils/workout-plan-parse";
-import { getTodayWeekday, headingWeekday } from "../utils/workout-plan-weekday";
+import { dateFromKey, getTodayWeekday, headingWeekday } from "../utils/workout-plan-weekday";
 import { TechniqueInfo } from "@/features/techniques";
 import { ExerciseMediaButton } from "@/features/exercises/components/exercise-media";
 import { WorkoutNotificationTarget } from "./workout-notification-target";
 import { useWorkoutPlanDays } from "../hooks/use-workout-plan-days";
 import type { Weekday } from "../utils/workout-plan-text";
 import type { PlanKind } from "../types/athlete-types";
+import { useWorkoutToday } from "../hooks/use-workout-today";
+import { addWorkoutDays, workoutWeek, type WorkoutSchedule } from "../utils/workout-period";
+import { WEEKDAYS } from "../utils/workout-plan-text";
 
 // The printable sheet already lays the plan out as day blocks and exercise
 // rows; this renders the same parse on screen, so an athlete doesn't have
@@ -166,15 +172,24 @@ function PlanSection({
   isToday,
   tick,
   trackingPlan, sectionIndex,
+  collapsible = false,
+  sessionDate,
+  logDate,
 }: {
   trackingPlan?: string;
   sectionIndex: number;
   section: ParsedSection;
   isToday: boolean;
   tick: DayTick | null;
+  collapsible?: boolean;
+  sessionDate?: string;
+  logDate?: string;
 }) {
   const exerciseCount = section.rows.filter((row) => row.kind === "exercise").length;
   const groups = sectionMuscleGroups(section);
+  const [expanded, setExpanded] = useState<boolean | null>(null);
+  const contentId = useId();
+  const showContents = !collapsible || (expanded ?? isToday);
   let number = 0;
 
   return (
@@ -207,12 +222,19 @@ function PlanSection({
               </span>
             ))}
             {isToday && <Badge variant="info">امروز</Badge>}
+            {sessionDate && <span className="text-xs text-muted-foreground">{formatPersianDate(parseIsoDate(sessionDate))}</span>}
           </div>
           <div className="flex items-center gap-2">
             {exerciseCount > 0 && (
               <span className="text-xs text-muted-foreground">
                 {toPersianDigits(exerciseCount)} حرکت
               </span>
+            )}
+            {collapsible && (
+              <Button type="button" size="sm" variant="ghost" aria-expanded={showContents} aria-controls={contentId}
+                onClick={() => setExpanded(!showContents)}>
+                {showContents ? "بستن حرکات" : "مشاهدهٔ حرکات"}
+              </Button>
             )}
             {tick && (
               <Button
@@ -229,7 +251,7 @@ function PlanSection({
         </div>
       )}
 
-      <div className="px-3 pb-2">
+      <div id={contentId} hidden={!showContents} className="px-3 pb-2">
         {hasExerciseRows(section) && (
           <div className={cn(ROW_GRID, "pt-2 text-xs font-medium text-muted-foreground")}>
             <span />
@@ -239,7 +261,7 @@ function PlanSection({
           </div>
         )}
 
-        {section.rows.map((row, rowIndex) => {
+        {showContents && section.rows.map((row, rowIndex) => {
           if (row.kind === "text") {
             return (
               <p
@@ -256,7 +278,7 @@ function PlanSection({
             {trackingPlan && row.moves.map((move, i) => {
               const key = move.exerciseId ?? move.name.trim().normalize();
               const slot = move.entryId ?? [sectionIndex, rowIndex, i, key].join("/");
-              return <ExerciseTracking key={slot} planId={trackingPlan} slot={slot} exerciseKey={key} name={move.name} />;
+              return <ExerciseTracking key={slot} planId={trackingPlan} slot={slot} exerciseKey={key} name={move.name} logDate={logDate} />;
             })}
           </div>;
         })}
@@ -271,28 +293,59 @@ function WorkoutPlanSections({
   isActivePlan,
   dayLogging,
   builderMode = "text",
+  schedule,
+  athleteView,
+  todayOnly,
 }: {
   planId: string;
   description: string | null;
   isActivePlan: boolean;
   dayLogging: boolean;
   builderMode?: "text" | "structured";
+  schedule?: WorkoutSchedule | null;
+  athleteView: boolean;
+  todayOnly: boolean;
 }) {
   const structuredDays = useWorkoutPlanDays(builderMode === "structured" ? planId : null);
+  const date = useWorkoutToday(!!schedule);
+  const currentWeek = schedule ? workoutWeek(schedule, date) : 0;
+  const defaultWeek = schedule?.mode === "four_week" ? Math.min(4, Math.max(currentWeek, 1)) : 1;
+  const [pickedWeek, setPickedWeek] = useState<number | null>(null);
+  const selectedWeek = pickedWeek ?? (athleteView ? defaultWeek : 1);
+  const displayedWeek = schedule?.mode === "weekly" ? Math.max(1, currentWeek) : selectedWeek;
+  const weekStart = schedule ? addWorkoutDays(schedule.startsOn, (displayedWeek - 1) * 7) : null;
+  const firstDay = weekStart ? getTodayWeekday(dateFromKey(weekStart)) : null;
+  const dayOffset = (heading: string | null) => {
+    const weekday = headingWeekday(heading);
+    if (!weekday || !firstDay) return 7;
+    return (WEEKDAYS.indexOf(weekday) - WEEKDAYS.indexOf(firstDay) + 7) % 7;
+  };
+  const allDays = structuredDays.data ?? [];
+  const scheduledDays = schedule ? allDays.filter((day) => day.weekNumber === selectedWeek) : allDays;
   const sections =
     builderMode === "structured"
-      ? structuredDaysToSections(structuredDays.data ?? [])
+      ? structuredDaysToSections(scheduledDays)
       : parsePlanDescription(description);
+  if (schedule) sections.sort((a, b) => dayOffset(a.heading) - dayOffset(b.heading));
   // A plan grouped by muscle group has no day to match against, so "today"
   // is only claimed once at least one heading names a weekday.
   const hasWeekdayHeadings = sections.some(
     (section) => headingWeekday(section.heading) !== null
   );
-  const today = useTodayWeekday(isActivePlan && hasWeekdayHeadings);
+  const browserWeekday = useTodayWeekday(!schedule && isActivePlan && hasWeekdayHeadings);
+  const today = schedule && isActivePlan ? getTodayWeekday(dateFromKey(date)) : browserWeekday;
 
   const ticksEnabled = isActivePlan && dayLogging;
   const weeklyWorkout = useWeeklyWorkout(ticksEnabled);
-  const toggleDay = useToggleWorkoutDay(planId);
+  const toggleDay = useToggleWorkoutDay(planId, !!schedule);
+  const { refetch: refetchDays } = structuredDays;
+  const { refetch: refetchWeek } = weeklyWorkout;
+  const refreshDays = athleteView && !!schedule && builderMode === "structured";
+  useEffect(() => {
+    if (refreshDays) void refetchDays();
+    if (refreshDays && ticksEnabled) void refetchWeek();
+    // At Tehran midnight the API may make a new session visible.
+  }, [date, refreshDays, ticksEnabled, refetchDays, refetchWeek]);
 
   if (builderMode === "structured" && structuredDays.isLoading) {
     return <p className="text-sm text-muted-foreground">در حال بارگذاری برنامه...</p>;
@@ -305,7 +358,7 @@ function WorkoutPlanSections({
       </p>
     );
   }
-  if (sections.length === 0) return null;
+  if (sections.length === 0 && !schedule) return null;
 
   const weekly = weeklyWorkout.data?.assignmentId === planId ? weeklyWorkout.data : null;
   const keys = new Set(weekly?.scheduledKeys);
@@ -333,9 +386,37 @@ function WorkoutPlanSections({
   const todaysSection = today !== null && sections.some(
     section => isScheduled(section) && headingWeekday(section.heading) === today
   );
+  const shownSections = schedule && todayOnly
+    ? sections.filter((section) => headingWeekday(section.heading) === today && isScheduled(section))
+    : sections;
+  const startsLater = !!schedule && currentWeek === 0;
+  const waitingForWeek = !!(schedule && athleteView && schedule.release !== "all" && selectedWeek > currentWeek);
+  const readingCurrentWeek = !schedule || selectedWeek === defaultWeek;
+  const hasWeekSessions = !schedule || Boolean(weekly?.sessionsPerWeek);
+  const showsRest = today !== null && (!ticksEnabled || weekly) && !todaysSection
+    && readingCurrentWeek && hasWeekSessions;
 
   return (
     <div className="space-y-2">
+      {schedule?.mode === "four_week" && !todayOnly && (
+        <Tabs value={String(selectedWeek)} onValueChange={(week) => setPickedWeek(Number(week))}>
+          <TabsList aria-label="هفته‌های برنامه" className="h-auto w-full flex-wrap justify-start sm:w-auto">
+            {[1, 2, 3, 4].map((week) => (
+              <TabsTrigger key={week} value={String(week)}>هفتهٔ {toPersianDigits(week)}</TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      )}
+      {schedule?.mode === "four_week" && weekStart && !todayOnly && (
+        <p className="text-xs text-muted-foreground">
+          {formatPersianDate(parseIsoDate(weekStart))} تا {formatPersianDate(parseIsoDate(addWorkoutDays(weekStart, 6)))}
+        </p>
+      )}
+      {schedule && startsLater && athleteView && (
+        <p className="rounded-xl bg-muted px-3 py-2 text-sm text-muted-foreground">
+          تمرین‌ها از {formatPersianDate(parseIsoDate(schedule.startsOn))} شروع می‌شوند.
+        </p>
+      )}
       {ticksEnabled && !!weekly?.sessionsPerWeek && (
         <p className="rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
           این هفته: {toPersianDigits(weekly.doneThisWeek)} از{" "}
@@ -344,22 +425,40 @@ function WorkoutPlanSections({
       )}
 
       {ticksEnabled && weeklyWorkout.isError && <p className="text-sm text-destructive">دریافت وضعیت جلسات ممکن نشد. <button className="underline" onClick={() => void weeklyWorkout.refetch()}>تلاش دوباره</button></p>}
-      {today !== null && (!ticksEnabled || weekly) && !todaysSection && (
+      {showsRest && (
         <p className="rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
           امروز {today} است و در این برنامه تمرینی برای امروز ثبت نشده — روز استراحت.
         </p>
       )}
+      {schedule && !waitingForWeek && !startsLater && !showsRest && shownSections.length === 0 && (
+        <p className="rounded-xl bg-muted px-3 py-2 text-sm text-muted-foreground">
+          {weeklyWorkout.isLoading && todayOnly ? "در حال دریافت تمرین امروز…"
+            : schedule.release === "daily" && athleteView ? "جلسه‌ها در روز تمرینشان نمایش داده می‌شوند."
+            : "هنوز جلسه‌ای برای این هفته ثبت نشده است."}
+        </p>
+      )}
+      {waitingForWeek && !startsLater && weekStart && (
+        <p className="rounded-xl bg-muted px-3 py-2 text-sm text-muted-foreground">
+          جلسه‌های این هفته از {formatPersianDate(parseIsoDate(weekStart))} به‌تدریج در دسترس قرار می‌گیرند.
+        </p>
+      )}
 
-      {sections.map((section, index) => (
+      {shownSections.map((section, index) => (
         <PlanSection
-          key={index}
+          key={section.sessionKey ?? index}
           trackingPlan={ticksEnabled && (builderMode === "text" || isScheduled(section)) ? planId : undefined}
           sectionIndex={index}
           section={section}
           isToday={today !== null && headingWeekday(section.heading) === today && isScheduled(section)}
           tick={tickFor(section)}
+          collapsible={!!schedule && athleteView && !todayOnly}
+          sessionDate={weekStart && dayOffset(section.heading) < 7 ? addWorkoutDays(weekStart, dayOffset(section.heading)) : undefined}
+          logDate={schedule ? date : undefined}
         />
       ))}
+      {schedule && todayOnly && (
+        <Button asChild size="sm" variant="outline"><Link href="/workout">مشاهدهٔ برنامهٔ تمرینی</Link></Button>
+      )}
       {ticksEnabled && weekly && (
         <Suspense fallback={null}><WorkoutNotificationTarget planId={planId} /></Suspense>
       )}
@@ -378,6 +477,9 @@ export function PlanSections({
   isActivePlan = false,
   dayLogging = false,
   builderMode = "text",
+  schedule,
+  athleteView = false,
+  todayOnly = false,
 }: {
   planId: string;
   description: string | null;
@@ -392,6 +494,9 @@ export function PlanSections({
   // (or, for nutrition, nutrition_plan_meals / nutrition_plan_items) instead of
   // parsing `description`.
   builderMode?: "text" | "structured";
+  schedule?: WorkoutSchedule | null;
+  athleteView?: boolean;
+  todayOnly?: boolean;
 }) {
   if (kind === "nutrition") {
     // A plan built meal by meal reads from nutrition_plan_meals; every older
@@ -410,6 +515,9 @@ export function PlanSections({
       isActivePlan={isActivePlan}
       dayLogging={dayLogging}
       builderMode={builderMode}
+      schedule={schedule}
+      athleteView={athleteView}
+      todayOnly={todayOnly}
     />
   );
 }
