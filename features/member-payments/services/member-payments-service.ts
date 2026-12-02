@@ -120,9 +120,11 @@ export interface ClubMemberPayment extends MyMemberPayment {
 }
 
 export async function listClubMemberPayments(
-  clubId: string
+  clubId: string,
+  paymentId?: string | null,
 ): Promise<{ ready: boolean; items: ClubMemberPayment[] }> {
-  return api.get(`/clubs/${clubId}/member-payments`);
+  const search = paymentId ? `?payment=${encodeURIComponent(paymentId)}` : "";
+  return api.get(`/clubs/${clubId}/member-payments${search}`);
 }
 
 export async function approveMemberPayment(id: string, note?: string): Promise<void> {

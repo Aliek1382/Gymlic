@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Gymlic\Controllers;
 
 use Gymlic\Auth;
+use Gymlic\ClubLinks;
 use Gymlic\ContentLibrary;
 use Gymlic\Database;
 use Gymlic\Jalali;
@@ -633,7 +634,7 @@ final class PlanAccountsController
                 ], '/subscription');
             return;
         }
-        Templates::notify($pdo, $running ? 'subscription_set' : 'subscription_ended', $recipientId, $adminId, 'broadcast', $vars, '/finance');
+        Templates::notify($pdo, $running ? 'subscription_set' : 'subscription_ended', $recipientId, $adminId, 'broadcast', $vars, ClubLinks::SUBSCRIPTION);
     }
 
     // ---- Shared ------------------------------------------------------------

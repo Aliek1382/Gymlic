@@ -1,5 +1,7 @@
 import { CalendarClock, TriangleAlert } from "lucide-react";
+import Link from "next/link";
 
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { formatPersianDate, toPersianDigits } from "@/lib/persian";
@@ -24,12 +26,14 @@ const STATUS_VARIANT: Record<SubscriptionInfo["status"], "success" | "warning" |
 export function SubscriptionCard({
   subscription,
   freePlan = null,
+  showRenewalLink = false,
 }: {
   subscription: SubscriptionInfo | null;
   /** The free club plan, when the club is on it (no paid plan running). */
   freePlan?: FreeClubPlan | null;
+  showRenewalLink?: boolean;
 }) {
-  if (freePlan) return <FreePlanCard plan={freePlan} ended={subscription} />;
+  if (freePlan) return <FreePlanCard plan={freePlan} ended={subscription} showRenewalLink={showRenewalLink} />;
   return (
     <Card className="py-5">
       <SectionHeader
@@ -72,14 +76,17 @@ export function SubscriptionCard({
             </div>
 
             {subscription.status !== "active" && (
-              <div className="flex items-center gap-2 rounded-xl bg-warning-muted px-3 py-2 text-xs text-warning">
-                <TriangleAlert className="size-4 shrink-0" />
-                {subscription.status === "expired"
-                  ? "اشتراک باشگاه منقضی شده است. برای دعوت عضو یا مربی تازه، تمدید کنید."
-                  : subscription.status === "grace"
-                    ? "اشتراک باشگاه تمام شده؛ در مهلت چندروزه همه‌چیز عادی است، ولی بعد از آن فقط ظرفیت پلن رایگان می‌ماند. تمدید کنید."
-                    : "اشتراک باشگاه به‌زودی منقضی می‌شود."}
-              </div>
+              <>
+                <div className="flex items-center gap-2 rounded-xl bg-warning-muted px-3 py-2 text-xs text-warning">
+                  <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
+                  {subscription.status === "expired"
+                    ? "اشتراک باشگاه منقضی شده است. برای دعوت عضو یا مربی تازه، تمدید کنید."
+                    : subscription.status === "grace"
+                      ? "اشتراک باشگاه به پایان رسیده و در مهلت تمدید است. پس از این مهلت ظرفیت پلن رایگان اعمال می‌شود."
+                      : "اشتراک باشگاه به‌زودی منقضی می‌شود."}
+                </div>
+                {showRenewalLink && <SubscriptionAction>تمدید اشتراک</SubscriptionAction>}
+              </>
             )}
           </div>
         )}
@@ -90,8 +97,18 @@ export function SubscriptionCard({
 
 const capText = (n: number | null, unit: string) => (n === null ? `${unit} نامحدود` : `تا ${toPersianDigits(n)} ${unit}`);
 
+function SubscriptionAction({ children }: { children: string }) {
+  return <Button asChild size="sm" className="min-h-11">
+    <Link href="/finance?tab=subscription">{children}</Link>
+  </Button>;
+}
+
 /** A club on the free club plan: its caps, and the paid plan that ended, if any. */
-function FreePlanCard({ plan, ended }: { plan: FreeClubPlan; ended: SubscriptionInfo | null }) {
+function FreePlanCard({ plan, ended, showRenewalLink }: {
+  plan: FreeClubPlan;
+  ended: SubscriptionInfo | null;
+  showRenewalLink: boolean;
+}) {
   return (
     <Card className="py-5">
       <SectionHeader title="وضعیت اشتراک" action={<Badge variant="secondary">{plan.name}</Badge>} />
@@ -112,9 +129,8 @@ function FreePlanCard({ plan, ended }: { plan: FreeClubPlan; ended: Subscription
             می‌مانند.
           </p>
         )}
-        <p className="text-xs text-muted-foreground">
-          برای عضو یا مربی بیشتر، از «امور مالی ← اشتراک پلتفرم» پلن تهیه کنید.
-        </p>
+        {showRenewalLink ? <SubscriptionAction>{ended ? "تمدید اشتراک" : "مشاهدهٔ پلن‌ها"}</SubscriptionAction>
+          : <p className="text-xs text-muted-foreground">برای عضو یا مربی بیشتر می‌توانید یکی از پلن‌ها را تهیه کنید.</p>}
       </div>
     </Card>
   );

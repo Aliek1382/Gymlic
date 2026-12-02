@@ -97,6 +97,11 @@ final class PaymentReminders
             }
         }
         foreach ($waiting as $group) {
+            $link = $group['link'];
+            if ($link === '/member-payments' && $group['count'] === 1) {
+                [, $paymentId] = reset($group['rows']);
+                $link = ClubLinks::memberPayment($paymentId);
+            }
             Templates::notify(
                 $pdo,
                 'payment_review_waiting',
@@ -107,7 +112,7 @@ final class PaymentReminders
                     'count' => (string) $group['count'],
                     'days'  => (string) max(1, (int) floor((time() - (int) strtotime($group['oldest'])) / 86400)),
                 ],
-                $group['link']
+                $link
             );
             $out['reviewers']++;
         }

@@ -9,6 +9,7 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { parseIsoDate } from "@/lib/iso-date";
 import { formatPersianDate, toPersianDigits } from "@/lib/persian";
 import { EmptyState } from "@/features/dashboard/components/shared/empty-state";
+import { ErrorState } from "@/features/dashboard/components/shared/error-state";
 import { ChartCardSkeleton } from "@/features/dashboard/components/shared/dashboard-skeleton";
 import { useClubMembers } from "../hooks/use-club-members";
 import { daysUntilExpiry, expiryState } from "../utils/membership-expiry";
@@ -16,40 +17,40 @@ import { daysUntilExpiry, expiryState } from "../utils/membership-expiry";
 const VISIBLE_ROWS = 5;
 
 /**
- * The dashboard's standing reminder of who is about to lapse — expired
- * first, then whoever is closest to it.
+ * The dashboard's renewal list: upcoming expiries, then recently expired memberships.
  */
 export function ExpiringMembershipsCard({ clubId }: { clubId: string }) {
   const members = useClubMembers(clubId);
 
   if (members.isLoading) return <ChartCardSkeleton />;
+  if (members.isError) return <ErrorState message="وضعیت انقضای عضویت‌ها بارگذاری نشد." onRetry={() => void members.refetch()} />;
 
-  const atRisk = (members.data ?? [])
-    .filter((member) => {
-      if (member.status === "suspended") return false;
-      const state = expiryState(member.expiresAt);
-      return state === "expiring" || state === "expired";
-    })
-    .sort(
-      (a, b) => (daysUntilExpiry(a.expiresAt) ?? 0) - (daysUntilExpiry(b.expiresAt) ?? 0)
-    );
+  const active = (members.data ?? []).filter(member => member.status !== "suspended");
+  const expiring = active.filter(member => expiryState(member.expiresAt) === "expiring")
+    .sort((a, b) => (a.expiresAt ?? "").localeCompare(b.expiresAt ?? ""));
+  const expired = active.filter(member => expiryState(member.expiresAt) === "expired")
+    .sort((a, b) => (b.expiresAt ?? "").localeCompare(a.expiresAt ?? ""));
+  const atRisk = [...expiring, ...expired];
 
   return (
     <Card className="gap-4 py-5">
-      <div className="flex items-center justify-between px-6">
-        <CardTitle className="text-base">عضویت‌های رو به انقضا</CardTitle>
-        {atRisk.length > 0 && (
-          <Button asChild size="sm" variant="outline">
-            <Link href="/members">مدیریت اعضا</Link>
-          </Button>
-        )}
+      <div className="space-y-3 px-6">
+        <CardTitle className="text-base">پیگیری تمدید عضویت‌ها</CardTitle>
+        {atRisk.length > 0 && <div className="flex flex-wrap gap-2">
+          {expiring.length > 0 && <Button asChild size="sm" variant="outline" className="min-h-11">
+            <Link href="/members?expiry=expiring">{toPersianDigits(expiring.length)} رو به انقضا</Link>
+          </Button>}
+          {expired.length > 0 && <Button asChild size="sm" variant="outline" className="min-h-11">
+            <Link href="/members?expiry=expired">{toPersianDigits(expired.length)} منقضی‌شده</Link>
+          </Button>}
+        </div>}
       </div>
 
       <div className="space-y-2 px-6">
         {atRisk.length === 0 ? (
           <EmptyState
             icon={CalendarClock}
-            title="عضویت رو به انقضایی ندارید."
+            title="عضویتی برای پیگیری تمدید ندارید."
             description="هر عضوی که تاریخ پایان عضویتش نزدیک شود، همین‌جا دیده می‌شود."
           />
         ) : (

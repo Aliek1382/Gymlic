@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -45,6 +46,7 @@ const REQUEST_STATUS_VARIANT: Record<PaymentRequestStatus, "warning" | "success"
 
 export function FinancePage() {
   const { data: context } = useAuthContext();
+  const tab = useSearchParams().get("tab") === "subscription" ? "subscription" : "revenue";
   const clubId = context?.activeMembership?.clubId ?? "";
 
   const { data } = useQuery({
@@ -106,7 +108,12 @@ export function FinancePage() {
           </p>
         </div>
 
-        <Tabs defaultValue="revenue" className="space-y-6">
+        <Tabs value={tab} onValueChange={(value) => {
+          const url = new URL(window.location.href);
+          if (value === "subscription") url.searchParams.set("tab", "subscription");
+          else url.searchParams.delete("tab");
+          window.history.replaceState(null, "", url);
+        }} className="space-y-6">
           <TabsList>
             <TabsTrigger value="revenue">درآمد باشگاه</TabsTrigger>
             <TabsTrigger value="subscription">اشتراک پلتفرم</TabsTrigger>
