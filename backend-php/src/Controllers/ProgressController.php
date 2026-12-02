@@ -7,8 +7,10 @@ use Gymlic\Acl;
 use Gymlic\Auth;
 use Gymlic\Cast;
 use Gymlic\Database;
+use Gymlic\Features;
 use Gymlic\Limits;
 use Gymlic\Response;
+use Gymlic\Settings;
 use Gymlic\Uuid;
 use Gymlic\Validate;
 use Gymlic\Templates;
@@ -119,7 +121,7 @@ final class ProgressController
         $row = $stmt->fetch();
 
         Response::ok($row === false
-            ? ['interval_weeks' => 4, 'is_active' => true, 'last_reminded_at' => null]
+            ? ['interval_weeks' => 4, 'is_active' => false, 'last_reminded_at' => null]
             : [
                 'interval_weeks'   => (int) $row['interval_weeks'],
                 'is_active'        => (bool) $row['is_active'],
@@ -168,53 +170,70 @@ final class ProgressController
      * athlete's latest measurement (or, if they have none, the day the reminder
      * was created) is at least interval_weeks old AND we have not already
      * reminded within the same interval. The reminder row is claimed with a
-     * conditional UPDATE before notifying, so overlapping runs send nothing twice.
+     * transaction per athlete, so multiple trainers and overlapping runs share one alert.
      * An athlete measuring in time pushes the due date out, so they get nothing.
      * Returns how many notifications were created.
      */
     public static function sendDueReminders(): int
     {
+        if (!Database::hasTable('assessment_reminders') || Settings::get('maintenance')['enabled']
+            || !Features::enabledFor('progress', 'athlete')) {
+            return 0;
+        }
         $pdo = Database::connection();
 
-        $due = $pdo->query(
-            "SELECT ar.id, ar.trainer_id, ar.athlete_id
-             FROM assessment_reminders ar
+        $eligible = "FROM assessment_reminders ar
              JOIN trainer_athletes ta
-               ON ta.trainer_id = ar.trainer_id AND ta.athlete_id = ar.athlete_id AND ta.status = 'active'
+               ON ta.trainer_id = ar.trainer_id AND ta.athlete_id = ar.athlete_id
+               AND ta.status = 'active' AND ta.suspended_by_plan = 0
+             JOIN profiles athlete ON athlete.id = ar.athlete_id AND athlete.account_type = 'athlete' AND athlete.is_suspended = 0
+             JOIN profiles trainer ON trainer.id = ar.trainer_id AND trainer.is_suspended = 0
              WHERE ar.is_active = 1
                AND COALESCE((SELECT MAX(m.recorded_at) FROM measurements m WHERE m.athlete_id = ar.athlete_id), ar.created_at)
                    <= DATE_SUB(NOW(), INTERVAL ar.interval_weeks WEEK)
-               AND (ar.last_reminded_at IS NULL OR ar.last_reminded_at < DATE_SUB(NOW(), INTERVAL ar.interval_weeks WEEK))"
-        )->fetchAll();
-
+               AND NOT EXISTS (
+                   SELECT 1 FROM assessment_reminders recent
+                   WHERE recent.athlete_id = ar.athlete_id
+                     AND recent.last_reminded_at > DATE_SUB(NOW(), INTERVAL ar.interval_weeks WEEK)
+               )";
+        $due = $pdo->query("SELECT DISTINCT ar.athlete_id {$eligible}")->fetchAll(\PDO::FETCH_COLUMN);
+        $lock = $pdo->prepare("SELECT id FROM profiles WHERE id = ? AND is_suspended = 0 FOR UPDATE");
+        $recheck = $pdo->prepare("SELECT ar.id, ar.trainer_id {$eligible} AND ar.athlete_id = ?
+            ORDER BY ar.interval_weeks, ar.created_at, ar.id");
         $claim = $pdo->prepare(
-            'UPDATE assessment_reminders SET last_reminded_at = NOW()
-             WHERE id = :id AND (last_reminded_at IS NULL OR last_reminded_at < DATE_SUB(NOW(), INTERVAL interval_weeks WEEK))'
+            'UPDATE assessment_reminders SET last_reminded_at = NOW() WHERE id = ?'
         );
 
         $sent = 0;
-        $notified = [];
-        foreach ($due as $row) {
-            $claim->execute(['id' => $row['id']]);
-            if ($claim->rowCount() === 0) {
-                continue;
+        foreach ($due as $athleteId) {
+            $pdo->beginTransaction();
+            try {
+                $lock->execute([$athleteId]);
+                $available = $lock->fetchColumn();
+                $lock->closeCursor();
+                if (!$available) {
+                    $pdo->rollBack();
+                    continue;
+                }
+                // Recheck the latest measurement and past reminders after the athlete lock.
+                $recheck->execute([$athleteId]);
+                $rows = $recheck->fetchAll();
+                if ($rows === [] || !Templates::notify(
+                    $pdo, 'assessment_reminder', $athleteId, $rows[0]['trainer_id'],
+                    'assessment_reminder', [], '/progress?record=measurement'
+                )) {
+                    $pdo->rollBack();
+                    continue;
+                }
+                foreach ($rows as $row) {
+                    $claim->execute([$row['id']]);
+                }
+                $pdo->commit();
+                $sent++;
+            } catch (\Throwable $e) {
+                $pdo->rollBack();
+                throw $e;
             }
-            // An athlete with two trainers who both set a reminder still gets one notification per run.
-            if (isset($notified[$row['athlete_id']])) {
-                continue;
-            }
-            $notified[$row['athlete_id']] = true;
-
-            Templates::notify(
-                $pdo,
-                'assessment_reminder',
-                $row['athlete_id'],
-                $row['trainer_id'],
-                'assessment_reminder',
-                [],
-                '/progress'
-            );
-            $sent++;
         }
 
         return $sent;

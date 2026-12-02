@@ -36,21 +36,13 @@ final class WorkoutReminderController
 
     private static function schedule(PDO $pdo, array $plan, string $today): array
     {
-        if (($plan['builder_mode'] ?? 'text') === 'structured') {
-            $stmt = $pdo->prepare('SELECT d.week_number,d.day_name FROM workout_plan_days d WHERE d.assignment_id=?
-                AND EXISTS (SELECT 1 FROM workout_plan_exercises e WHERE e.day_id=d.id)');
-            $stmt->execute([$plan['id']]);
-            $rows = $stmt->fetchAll();
-            $currentRows = TrainingAdherence::structuredDays($plan, $rows, TrainingWeek::weekStart($today));
-            $days = self::namedDays(array_column($currentRows, 'day_name'));
-            return [
-                'automatic' => $days !== [] || ($rows !== [] && $currentRows === []),
-                'days' => $days,
-            ];
-        }
-
-        $days = self::namedDays(TrainingWeek::sessionHeadings($plan['description']));
-        return ['automatic' => $days !== [], 'days' => $days];
+        $rows = ($plan['builder_mode'] ?? 'text') === 'structured'
+            ? (TrainingAdherence::loadDays($pdo, [$plan['id']])[$plan['id']] ?? [])
+            : [];
+        $sessions = TrainingAdherence::sessions($plan, $rows, TrainingWeek::weekStart($today));
+        $days = self::namedDays(array_column($sessions, 'legacy'));
+        $hasExercises = (bool)array_filter($rows, static fn (array $row): bool => (bool)$row['has_exercises']);
+        return ['automatic' => $days !== [] || ($hasExercises && $sessions === []), 'days' => $days, 'sessions' => $sessions];
     }
 
     private static function namedDays(array $headings): array
@@ -112,12 +104,12 @@ final class WorkoutReminderController
         Response::ok(['ok' => true]);
     }
 
-    public static function notifyDue(PDO $pdo): void
+    public static function notifyDue(PDO $pdo, ?DateTimeImmutable $now = null): void
     {
         if (!Database::hasTable('workout_reminders') || Settings::get('maintenance')['enabled']) {
             return;
         }
-        $now = self::now();
+        $now = $now ? $now->setTimezone(new DateTimeZone('Asia/Tehran')) : self::now();
         $date = $now->format('Y-m-d');
         $time = $now->format('H:i:s');
         // Catch delayed cron runs within the hour without sending stale alerts.
@@ -133,22 +125,32 @@ final class WorkoutReminderController
         $due->execute([$start, $time, $date]);
         $claim = $pdo->prepare("UPDATE workout_reminders r SET last_sent_on=? WHERE r.athlete_id=?
             AND r.remind_at=? AND r.manual_days=? AND (r.last_sent_on IS NULL OR r.last_sent_on < ?)
-            AND ?=($active) AND NOT EXISTS (SELECT 1 FROM workout_day_logs l
-              WHERE l.athlete_id=r.athlete_id AND l.assignment_id=? AND l.completed_on=?)");
+            AND ?=($active)");
+        $readLogs = $pdo->prepare('SELECT id,day_key,completed_on FROM workout_day_logs
+            WHERE assignment_id=? AND athlete_id=? AND completed_on BETWEEN ? AND ? FOR UPDATE');
+        $week = TrainingWeek::weekStart($date);
         foreach ($due->fetchAll() as $plan) {
             $schedule = self::schedule($pdo, $plan, $date);
             $days = $schedule['automatic'] ? $schedule['days'] : json_decode($plan['manual_days'], true);
-            if (!in_array($weekday, $days, true) || InvoiceController::isLocked('workout_plan', $plan['id'])) {
+            if (!in_array($weekday, $days ?? [], true) || InvoiceController::isLocked('workout_plan', $plan['id'])) {
                 continue;
             }
 
             $pdo->beginTransaction();
             try {
                 $claim->execute([$date, $plan['athlete_id'], $plan['remind_at'], $plan['manual_days'], $date,
-                    $plan['id'], $plan['id'], $date]);
-                if ($claim->rowCount()) {
-                    Templates::notify($pdo, 'workout_reminder', $plan['athlete_id'], null,
-                        'workout_reminder', ['title' => $plan['title']], '/workout');
+                    $plan['id']]);
+                if (!$claim->rowCount()) {
+                    $pdo->rollBack();
+                    continue;
+                }
+                $readLogs->execute([$plan['id'], $plan['athlete_id'], $week, $date]);
+                $logs = $readLogs->fetchAll();
+                $link = self::reminderLink($plan['id'], $schedule, $logs, $date, $weekday);
+                if ($link === null || !Templates::notify($pdo, 'workout_reminder', $plan['athlete_id'], null,
+                    'workout_reminder', ['title' => $plan['title']], $link)) {
+                    $pdo->rollBack();
+                    continue;
                 }
                 $pdo->commit();
             } catch (\Throwable $e) {
@@ -156,5 +158,23 @@ final class WorkoutReminderController
                 throw $e;
             }
         }
+    }
+
+    private static function reminderLink(string $planId, array $schedule, array $logs, string $date, string $weekday): ?string
+    {
+        $sessions = $schedule['sessions'];
+        $completed = TrainingAdherence::completedSessions($sessions, array_column($logs, 'id', 'day_key'));
+        if ($schedule['automatic']) {
+            $sessions = array_filter($sessions, static fn (array $session): bool => TrainingWeek::headingWeekday($session['legacy']) === $weekday);
+        } elseif (in_array($date, array_column($logs, 'completed_on'), true)) {
+            // A manually timed reminder can refer to an undated plan, so a log today is enough.
+            return null;
+        }
+        foreach ($sessions as $session) {
+            if (!isset($completed[$session['key']])) {
+                return '/workout?' . http_build_query(['plan' => $planId, 'session' => $session['key']], '', '&', PHP_QUERY_RFC3986);
+            }
+        }
+        return !$schedule['automatic'] && $sessions === [] ? '/workout' : null;
     }
 }

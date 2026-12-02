@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import type { ComponentProps } from "react";
 
 import { RoleGate } from "@/features/authentication/components/role-gate";
 import { useAuthContext } from "@/features/authentication/hooks/use-auth-context";
@@ -23,6 +24,19 @@ const AthleteDashboard = dynamic(
   () => import("./athlete/athlete-dashboard").then((m) => m.AthleteDashboard),
   { ssr: false, loading: () => <DashboardSkeleton /> }
 );
+const AthleteWorkoutReminder = dynamic(
+  () => import("./athlete/athlete-workout-reminder").then(m => m.AthleteWorkoutReminder),
+  { ssr: false }
+);
+
+function AthleteDashboardWithReminder(props: ComponentProps<typeof AthleteDashboard>) {
+  return (
+    <>
+      <AthleteWorkoutReminder athleteId={props.athleteId} />
+      <AthleteDashboard {...props} />
+    </>
+  );
+}
 
 export function DashboardPage() {
   const { data: context } = useAuthContext();
@@ -41,7 +55,7 @@ export function DashboardPage() {
       ) : context?.accountType === "trainer" ? (
         <TrainerDashboard trainerName={name} />
       ) : context?.accountType === "athlete" ? (
-        <AthleteDashboard
+        <AthleteDashboardWithReminder
           athleteId={context.userId}
           athleteName={name}
           trainerName={context.trainerName}

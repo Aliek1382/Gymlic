@@ -1,7 +1,8 @@
 "use client";
 
 import { isQueued } from "@/lib/offline-queue";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, Pencil, Plus } from "lucide-react";
@@ -14,6 +15,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,14 +39,29 @@ function toInput(values: MeasurementFormValues): MeasurementInput {
   };
 }
 
+function MeasurementReminderAction({ setOpen }: { setOpen: (open: boolean) => void }) {
+  const requested = useSearchParams().get("record") === "measurement";
+  useEffect(() => {
+    if (!requested) return;
+    const url = new URL(window.location.href);
+    // Consume the action so closing the form and refreshing doesn't reopen it.
+    url.searchParams.delete("record");
+    window.history.replaceState(window.history.state, "", url);
+    setOpen(true);
+  }, [requested, setOpen]);
+  return null;
+}
+
 export function MeasurementFormDialog({
   athleteId,
   entry,
   latestKnownHeight,
+  openFromReminder = false,
 }: {
   athleteId: string;
   entry?: MeasurementEntry;
   latestKnownHeight?: number | null;
+  openFromReminder?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const addMeasurement = useAddMeasurement(athleteId);
@@ -91,23 +108,27 @@ export function MeasurementFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      {isEdit ? (
-        <Button
-          type="button"
-          size="icon"
-          variant="ghost"
-          className="size-8 shrink-0 text-muted-foreground"
-          aria-label="ویرایش اندازه‌گیری"
-          onClick={() => setOpen(true)}
-        >
-          <Pencil className="size-4" />
-        </Button>
-      ) : (
-        <Button type="button" onClick={() => setOpen(true)}>
-          <Plus />
-          ثبت اندازه‌گیری جدید
-        </Button>
+      {openFromReminder && !isEdit && (
+        <Suspense fallback={null}><MeasurementReminderAction setOpen={setOpen} /></Suspense>
       )}
+      <DialogTrigger asChild>
+        {isEdit ? (
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="size-8 shrink-0 text-muted-foreground"
+            aria-label="ویرایش اندازه‌گیری"
+          >
+            <Pencil className="size-4" />
+          </Button>
+        ) : (
+          <Button type="button">
+            <Plus />
+            ثبت اندازه‌گیری جدید
+          </Button>
+        )}
+      </DialogTrigger>
 
       <DialogContent>
         <DialogHeader>

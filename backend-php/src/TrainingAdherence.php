@@ -23,7 +23,7 @@ final class TrainingAdherence
             : $days;
     }
 
-    private static function schedule(array $plan, array $days, string $week): array
+    public static function sessions(array $plan, array $days, string $week): array
     {
         if (($plan['builder_mode'] ?? 'text') !== 'structured') {
             $headings = TrainingWeek::sessionHeadings($plan['description']);
@@ -41,11 +41,26 @@ final class TrainingAdherence
         return $result;
     }
 
-    public static function summary(PDO $pdo, array $plans, array $logs, ?string $today = null): array
+    /** Match a structured session's stable ID or its first matching legacy label. */
+    public static function completedSessions(array $sessions, array $byKey): array
     {
-        $today ??= TrainingWeek::today();
-        $week = TrainingWeek::weekStart($today);
-        $structuredIds = array_column(array_filter($plans, static fn (array $plan): bool => ($plan['builder_mode'] ?? '') === 'structured'), 'id');
+        $legacyUsed = [];
+        $done = [];
+        foreach ($sessions as $session) {
+            $key = $session['key'];
+            $legacy = $session['legacy'];
+            if (isset($byKey[$key])) {
+                $done[$key] = $byKey[$key];
+            } elseif (!isset($legacyUsed[$legacy]) && isset($byKey[$legacy])) {
+                $done[$key] = $byKey[$legacy];
+            }
+            $legacyUsed[$legacy] = true;
+        }
+        return $done;
+    }
+
+    public static function loadDays(PDO $pdo, array $structuredIds): array
+    {
         $days = [];
         if ($structuredIds !== [] && Database::hasTable('workout_plan_days') && Database::hasTable('workout_plan_exercises')) {
             $in = implode(',', array_fill(0, count($structuredIds), '?'));
@@ -57,7 +72,15 @@ final class TrainingAdherence
                 $days[$row['assignment_id']][] = $row;
             }
         }
+        return $days;
+    }
 
+    public static function summary(PDO $pdo, array $plans, array $logs, ?string $today = null): array
+    {
+        $today ??= TrainingWeek::today();
+        $week = TrainingWeek::weekStart($today);
+        $structuredIds = array_column(array_filter($plans, static fn (array $plan): bool => ($plan['builder_mode'] ?? '') === 'structured'), 'id');
+        $days = self::loadDays($pdo, $structuredIds);
         $ticks = [];
         $dates = [];
         foreach ($logs as $log) {
@@ -74,21 +97,8 @@ final class TrainingAdherence
         $result = [];
         foreach ($plans as $plan) {
             $assignment = $plan['id'];
-            $schedule = self::schedule($plan, $days[$assignment] ?? [], $week);
-            $byKey = $ticks[$assignment] ?? [];
-            $legacyUsed = [];
-            $done = [];
-            foreach ($schedule as $session) {
-                $key = $session['key'];
-                $legacy = $session['legacy'];
-                if (isset($byKey[$key])) {
-                    $done[$key] = $byKey[$key];
-                } elseif (!isset($legacyUsed[$legacy]) && isset($byKey[$legacy])) {
-                    $done[$key] = $byKey[$legacy];
-                }
-                // Legacy labels consistently belong to the first matching session.
-                $legacyUsed[$legacy] = true;
-            }
+            $schedule = self::sessions($plan, $days[$assignment] ?? [], $week);
+            $done = self::completedSessions($schedule, $ticks[$assignment] ?? []);
             $count = count($schedule);
             $result[$plan['athlete_id']] = [
                 'assignmentId' => $assignment, 'sessionsPerWeek' => $count, 'doneThisWeek' => count($done),

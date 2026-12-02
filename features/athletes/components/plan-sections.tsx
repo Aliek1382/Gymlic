@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Check, Circle } from "lucide-react";
 import { toast } from "sonner";
 
@@ -27,6 +27,7 @@ import {
 import { getTodayWeekday, headingWeekday } from "../utils/workout-plan-weekday";
 import { TechniqueInfo } from "@/features/techniques";
 import { ExerciseMediaButton } from "@/features/exercises/components/exercise-media";
+import { WorkoutNotificationTarget } from "./workout-notification-target";
 import { useWorkoutPlanDays } from "../hooks/use-workout-plan-days";
 import type { Weekday } from "../utils/workout-plan-text";
 import type { PlanKind } from "../types/athlete-types";
@@ -192,7 +193,14 @@ function PlanSection({
         >
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="inline-block h-3.5 w-1 rounded-full bg-primary" />
-            <h3 className="text-sm font-bold text-foreground">{section.heading}</h3>
+            <h3
+              data-workout-plan={tick ? trackingPlan : undefined}
+              data-workout-session={tick ? section.sessionKey ?? section.heading : undefined}
+              tabIndex={tick ? -1 : undefined}
+              className="scroll-mt-24 text-sm font-bold text-foreground focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              {section.heading}
+            </h3>
             {groups.map((group) => (
               <span key={group} className={GROUP_CHIP}>
                 {group}
@@ -352,6 +360,9 @@ function WorkoutPlanSections({
           tick={tickFor(section)}
         />
       ))}
+      {ticksEnabled && weekly && (
+        <Suspense fallback={null}><WorkoutNotificationTarget planId={planId} /></Suspense>
+      )}
     </div>
   );
 }
