@@ -25,7 +25,10 @@ function recorderLabel(
   return "مربی";
 }
 
-export function ProgressPageContent({ athleteId }: { athleteId: string }) {
+export function ProgressPageContent({ athleteId, openMeasurementFromReminder }: {
+  athleteId: string;
+  openMeasurementFromReminder?: boolean;
+}) {
   const profile = useProfile();
   const measurements = useMeasurements(athleteId);
 
@@ -58,6 +61,7 @@ export function ProgressPageContent({ athleteId }: { athleteId: string }) {
         <MeasurementFormDialog
           athleteId={athleteId}
           latestKnownHeight={latestKnownHeight}
+          openFromReminder={openMeasurementFromReminder}
         />
       </div>
 

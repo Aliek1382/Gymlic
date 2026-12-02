@@ -29,7 +29,7 @@ export function ProgressPage() {
               دنبال کنید.
             </p>
           </div>
-          <ProgressPageContent athleteId={context.userId} />
+          <ProgressPageContent athleteId={context.userId} openMeasurementFromReminder />
         </div>
       ) : null}
     </RoleGate>
