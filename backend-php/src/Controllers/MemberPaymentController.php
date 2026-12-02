@@ -5,6 +5,7 @@ namespace Gymlic\Controllers;
 
 use Gymlic\Acl;
 use Gymlic\Auth;
+use Gymlic\ClubLinks;
 use Gymlic\CardInfo;
 use Gymlic\Cast;
 use Gymlic\Database;
@@ -380,7 +381,7 @@ final class MemberPaymentController
                     $user['id'],
                     'broadcast',
                     ['name' => trim($user['first_name'] . ' ' . $user['last_name']) ?: 'ورزشکار', 'plan' => $plan['name']],
-                    '/member-payments'
+                    ClubLinks::memberPayment($id)
                 );
             }
         } catch (Throwable $e) {
@@ -439,6 +440,14 @@ final class MemberPaymentController
         PaymentReminders::sendIfDue($pdo);
         $discounts = DiscountCodes::clubReady();
         $paidCol = Database::hasColumn('membership_payment_requests', 'paid_amount_toman');
+        $payment = $_GET['payment'] ?? null;
+        $bindings = ['club' => $params['id']];
+        $order = 'r.created_at DESC';
+        if (is_string($payment) && preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D', $payment)) {
+            // Keep old notification targets reachable even past the normal list limit.
+            $bindings['payment'] = $payment;
+            $order = '(r.id = :payment) DESC, ' . $order;
+        }
         $stmt = $pdo->prepare(
             "SELECT r.id, r.athlete_id, r.plan_name, r.duration_days, r.amount_toman, r.tracking_code, r.card_last4,
                     r.paid_at, r.note, r.status, r.review_note, r.reviewed_at, r.created_at, r.receipt_purged_at,
@@ -450,9 +459,9 @@ final class MemberPaymentController
              FROM membership_payment_requests r
              JOIN profiles a ON a.id = r.athlete_id"
             . ($discounts ? ' LEFT JOIN club_discount_codes d ON d.id = r.discount_code_id' : '') . "
-             WHERE r.club_id = :club ORDER BY r.created_at DESC LIMIT 500"
+             WHERE r.club_id = :club ORDER BY {$order} LIMIT 500"
         );
-        $stmt->execute(['club' => $params['id']]);
+        $stmt->execute($bindings);
         $rows = Cast::rows($stmt->fetchAll(), [], ['amount_toman', 'duration_days', 'list_price_toman', 'discount_toman', 'paid_amount_toman'], ['has_receipt', 'receipt_is_pdf', 'duplicate_tracking', 'amount_mismatch']);
 
         // When the file goes: the retention days after the review.

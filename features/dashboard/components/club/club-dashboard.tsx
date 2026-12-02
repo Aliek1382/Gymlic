@@ -26,6 +26,7 @@ import { RecentActivitiesTable } from "./recent-activities-table";
 import { SubscriptionCard } from "../shared/subscription-card";
 import { QuickActions } from "../shared/quick-actions";
 import { ExpiringMembershipsCard } from "@/features/members";
+import { useFeatureCheck } from "@/features/site-settings";
 import type { QuickAction } from "../../types/dashboard-types";
 
 // Code-split out of the main dashboard bundle: recharts is heavy, the data
@@ -61,6 +62,12 @@ export function ClubDashboard({
   const recentActivities = useRecentActivities(clubId);
   const subscription = useSubscription(clubId);
   const freePlan = useFreeClubPlan(clubId);
+  const isEnabled = useFeatureCheck();
+  const needsRenewal = !!subscription.data && subscription.data.status !== "active";
+  const subscriptionCard = (
+    <SubscriptionCard subscription={subscription.data ?? null} freePlan={freePlan.data ?? null}
+      showRenewalLink={isEnabled("club_finance")} />
+  );
 
   return (
     <div className="space-y-6">
@@ -68,6 +75,8 @@ export function ClubDashboard({
         name={ownerName}
         subtitle="اتفاقات امروز جیم‌لیک را اینجا دنبال کنید."
       />
+
+      {needsRenewal && subscriptionCard}
 
       <StatisticsGrid>
         {statistics.isLoading ? (
@@ -190,18 +199,18 @@ export function ClubDashboard({
         <RecentActivitiesTable activities={recentActivities.data ?? []} />
       )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <div className={needsRenewal ? "space-y-4" : "grid grid-cols-1 gap-4 lg:grid-cols-3"}>
         <div className="space-y-4 lg:col-span-2">
           <QuickActions actions={QUICK_ACTIONS} />
           <ExpiringMembershipsCard clubId={clubId} />
         </div>
-        {subscription.isLoading ? (
+        {!needsRenewal && (subscription.isLoading ? (
           <ChartCardSkeleton />
         ) : subscription.isError ? (
           <ErrorState message="خطا در دریافت وضعیت اشتراک" />
         ) : (
-          <SubscriptionCard subscription={subscription.data ?? null} freePlan={freePlan.data ?? null} />
-        )}
+          subscriptionCard
+        ))}
       </div>
     </div>
   );

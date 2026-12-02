@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2, ReceiptText, X } from "lucide-react";
 import { toast } from "sonner";
@@ -64,18 +65,42 @@ const parseDate = (value: string) => new Date(value.replace(" ", "T"));
 
 /** Membership fees athletes say they paid by card: check the receipt, then approve or reject. */
 export function ClubMemberPaymentsPage() {
+  const requestedPayment = useSearchParams().get("payment") || null;
   const { data: context } = useAuthContext();
   const clubId = context?.activeMembership?.clubId ?? "";
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["member-payments", "club", clubId],
-    queryFn: () => listClubMemberPayments(clubId),
+    queryKey: ["member-payments", "club", clubId, requestedPayment],
+    queryFn: () => listClubMemberPayments(clubId, requestedPayment),
     enabled: clubId.length > 0,
   });
-  const [filter, setFilter] = useState<"pending" | "reviewed">("pending");
+  const [tab, setTab] = useState("payments");
+  const [selectedFilter, setFilter] = useState<"pending" | "reviewed">("pending");
 
   const rows = data?.items ?? [];
+  const linkedPayment = rows.find((row) => row.id === requestedPayment);
+  const linkedPaymentId = linkedPayment?.id;
+  const filter = linkedPayment
+    ? linkedPayment.status === "pending" ? "pending" : "reviewed"
+    : selectedFilter;
   const pendingCount = rows.filter((r) => r.status === "pending").length;
   const shown = rows.filter((r) => (filter === "pending" ? r.status === "pending" : r.status !== "pending"));
+
+  useEffect(() => {
+    if (!linkedPaymentId) return;
+    const frame = requestAnimationFrame(() => {
+      const row = document.getElementById(`member-payment-${linkedPaymentId}`);
+      row?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      row?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [linkedPaymentId, filter]);
+
+  function dismissPaymentLink() {
+    if (!requestedPayment) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("payment");
+    window.history.replaceState(null, "", url);
+  }
 
   return (
     <RoleGate allow={["club"]}>
@@ -98,7 +123,14 @@ export function ClubMemberPaymentsPage() {
             <p className="px-6 text-sm text-muted-foreground">پرداخت شهریه از سایت هنوز فعال نشده است.</p>
           </Card>
         ) : (
-          <Tabs defaultValue="payments" className="space-y-4">
+          <Tabs
+            value={requestedPayment ? "payments" : tab}
+            onValueChange={(value) => {
+              dismissPaymentLink();
+              setTab(value);
+            }}
+            className="space-y-4"
+          >
             <TabsList>
               <TabsTrigger value="payments">پرداخت‌ها</TabsTrigger>
               <TabsTrigger value="codes">کدهای تخفیف</TabsTrigger>
@@ -126,52 +158,67 @@ export function ClubMemberPaymentsPage() {
               />
             </TabsContent>
             <TabsContent value="payments">
-          <Card className="gap-4 py-5">
-            <div className="flex gap-2 px-6">
-              {(["pending", "reviewed"] as const).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => setFilter(value)}
-                  className={`rounded-full border px-3 py-1 text-xs transition-colors ${
-                    filter === value
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border text-muted-foreground hover:bg-muted"
-                  }`}
-                >
-                  {value === "pending" ? `در انتظار (${formatNumber(pendingCount)})` : "بررسی‌شده"}
-                </button>
-              ))}
-            </div>
-            {shown.length === 0 ? (
-              <div className="px-6">
-                <EmptyState
-                  icon={ReceiptText}
-                  title="پرداختی وجود ندارد."
-                  description="با ثبت پرداخت توسط ورزشکاران، اینجا نمایش داده می‌شود."
-                />
-              </div>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>ورزشکار</TableHead>
-                    <TableHead>طرح و مبلغ</TableHead>
-                    <TableHead>کد پیگیری</TableHead>
-                    <TableHead>رسید</TableHead>
-                    <TableHead>تاریخ ثبت</TableHead>
-                    <TableHead>وضعیت</TableHead>
-                    {filter === "pending" && <TableHead>اقدام</TableHead>}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {shown.map((payment) => (
-                    <PaymentRow key={payment.id} payment={payment} clubId={clubId} showActions={filter === "pending"} />
+              <Card className="gap-4 py-5">
+                <div className="flex gap-2 px-6">
+                  {(["pending", "reviewed"] as const).map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={filter === value}
+                      onClick={() => {
+                        dismissPaymentLink();
+                        setFilter(value);
+                      }}
+                      className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+                        filter === value
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border text-muted-foreground hover:bg-muted"
+                      }`}
+                    >
+                      {value === "pending" ? `در انتظار (${formatNumber(pendingCount)})` : "بررسی‌شده"}
+                    </button>
                   ))}
-                </TableBody>
-              </Table>
-            )}
-          </Card>
+                </div>
+                {requestedPayment && !linkedPayment && (
+                  <p role="status" className="px-6 text-sm text-muted-foreground">
+                    این درخواست در فهرست پرداخت‌های باشگاه در دسترس نیست.
+                  </p>
+                )}
+                {shown.length === 0 ? (
+                  <div className="px-6">
+                    <EmptyState
+                      icon={ReceiptText}
+                      title="پرداختی وجود ندارد."
+                      description="با ثبت پرداخت توسط ورزشکاران، اینجا نمایش داده می‌شود."
+                    />
+                  </div>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>ورزشکار</TableHead>
+                        <TableHead>طرح و مبلغ</TableHead>
+                        <TableHead>کد پیگیری</TableHead>
+                        <TableHead>رسید</TableHead>
+                        <TableHead>تاریخ ثبت</TableHead>
+                        <TableHead>وضعیت</TableHead>
+                        {filter === "pending" && <TableHead>اقدام</TableHead>}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {shown.map((payment) => (
+                        <PaymentRow
+                          key={payment.id}
+                          payment={payment}
+                          clubId={clubId}
+                          showActions={filter === "pending"}
+                          highlighted={payment.id === linkedPaymentId}
+                        />
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </Card>
             </TabsContent>
           </Tabs>
         )}
@@ -184,15 +231,21 @@ function PaymentRow({
   payment,
   clubId,
   showActions,
+  highlighted,
 }: {
   payment: ClubMemberPayment;
   clubId: string;
   showActions: boolean;
+  highlighted: boolean;
 }) {
   const name = [payment.first_name, payment.last_name].filter(Boolean).join(" ") || "—";
 
   return (
-    <TableRow>
+    <TableRow
+      id={`member-payment-${payment.id}`}
+      tabIndex={highlighted ? -1 : undefined}
+      className={highlighted ? "scroll-mt-24 bg-primary/10 hover:bg-primary/10 focus-visible:outline focus-visible:outline-primary" : undefined}
+    >
       <TableCell>
         <p className="font-medium text-foreground">{name}</p>
         {payment.phone && (

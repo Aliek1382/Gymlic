@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Search, Users } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
@@ -55,7 +55,7 @@ export function MemberManagement({
   /** The dashboard's "افزودن عضو جدید" quick action lands here as ?new=1. */
   openAddOnMount?: boolean;
 }) {
-  const router = useRouter();
+  const searchParams = useSearchParams();
   const members = useClubMembers(clubId);
   const invites = usePendingMemberInvites(clubId);
   const trainers = useClubTrainers(clubId);
@@ -66,14 +66,27 @@ export function MemberManagement({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>(ALL_FILTER_VALUE);
   const [planFilter, setPlanFilter] = useState<string>(ALL_FILTER_VALUE);
-  const [expiryFilter, setExpiryFilter] = useState<ExpiryFilter>("all");
+  const expiryParam = searchParams.get("expiry");
+  const expiryFilter: ExpiryFilter = expiryParam === "expiring" || expiryParam === "expired" || expiryParam === "no-date"
+    ? expiryParam
+    : "all";
   const [sortOrder, setSortOrder] = useState<MemberSortOrder>("newest");
 
   // Drop ?new=1 once it has done its job, so a refresh doesn't reopen the
   // dialog the owner just closed.
   useEffect(() => {
-    if (openAddOnMount) router.replace("/members");
-  }, [openAddOnMount, router]);
+    if (!openAddOnMount) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("new");
+    window.history.replaceState(null, "", url);
+  }, [openAddOnMount]);
+
+  function setExpiryFilter(value: ExpiryFilter) {
+    const url = new URL(window.location.href);
+    if (value === "all") url.searchParams.delete("expiry");
+    else url.searchParams.set("expiry", value);
+    window.history.replaceState(null, "", url);
+  }
 
   const rows = useMemo(() => members.data ?? [], [members.data]);
   const inviteRows = useMemo(() => invites.data ?? [], [invites.data]);
@@ -118,8 +131,7 @@ export function MemberManagement({
       const matchesExpiry =
         expiryFilter === "all" ||
         (expiryFilter === "no-date" && state === "none") ||
-        (expiryFilter === "expiring" && state === "expiring") ||
-        (expiryFilter === "expired" && state === "expired");
+        (member.status !== "suspended" && expiryFilter === state);
       return matchesQuery && matchesStatus && matchesPlan && matchesExpiry;
     });
 

@@ -42,5 +42,9 @@ export function notificationActionLabel(type: NotificationType, link: string | n
       && (link.startsWith("/workout-programs?") || link.startsWith("/nutrition-programs?"))) return "مشاهدهٔ برنامه";
   if (link.startsWith("/athletes/profile?")
       && (type === "invitation_accepted" || type === "workout_completed" || type === "nutrition_completed")) return "مشاهدهٔ پرونده";
+  if ((type === "member_joined" || type === "invitation_accepted") && link.startsWith("/members/profile?")) return "مشاهدهٔ پروندهٔ عضو";
+  if (type === "broadcast" && link === "/finance?tab=subscription") return "مشاهدهٔ اشتراک";
+  if (type === "broadcast" && link.startsWith("/member-payments?payment=")) return "بررسی پرداخت";
+  if (type === "broadcast" && link === "/member-payments") return "مشاهدهٔ پرداخت‌های اعضا";
   return null;
 }

@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 namespace Gymlic\Controllers;
 
+use Gymlic\Acl;
 use Gymlic\Auth;
+use Gymlic\ClubLinks;
 use Gymlic\CoachingLinks;
 use Gymlic\Database;
 use Gymlic\Limits;
@@ -93,6 +95,8 @@ final class InvitationController
             }
 
             // memberships upsert (club case) with expiry from the chosen plan
+            $memberNoticeSent = false;
+            $memberLink = null;
             if ($invite['club_id'] !== null) {
                 $durationDays = 30;
                 if ($invite['plan_id'] !== null) {
@@ -122,15 +126,15 @@ final class InvitationController
                     'expires_at' => $expiresAt,
                 ]);
 
-                Templates::notify(
-                    $pdo,
-                    'member_joined',
-                    $invite['created_by'],
-                    $user['id'],
-                    'member_joined',
-                    ['name' => trim(($invite['first_name'] ?? '') . ' ' . ($invite['last_name'] ?? ''))],
-                    '/members'
-                );
+                if (Acl::managesClub($invite['created_by'], $invite['club_id'])) {
+                    $membership = $pdo->prepare("SELECT id FROM memberships WHERE club_id = ? AND user_id = ? AND role = 'athlete'");
+                    $membership->execute([$invite['club_id'], $user['id']]);
+                    $memberId = $membership->fetchColumn();
+                    $memberLink = $memberId ? ClubLinks::member($memberId) : '/members';
+                    $name = trim(($invite['first_name'] ?? $user['first_name'] ?? '') . ' ' . ($invite['last_name'] ?? $user['last_name'] ?? ''));
+                    $memberNoticeSent = Templates::notify($pdo, 'member_joined', $invite['created_by'], $user['id'],
+                        'member_joined', ['name' => $name ?: 'ورزشکار'], $memberLink);
+                }
             }
 
             // Pre-set measurements carried on the invite.
@@ -157,7 +161,7 @@ final class InvitationController
                 "UPDATE invitations SET status = 'accepted', accepted_by = :uid, accepted_at = NOW() WHERE id = :id"
             )->execute(['uid' => $user['id'], 'id' => $invite['id']]);
 
-            if ($invite['created_by'] !== $user['id']) {
+            if (!$memberNoticeSent && $invite['created_by'] !== $user['id']) {
                 $name = trim(($invite['first_name'] ?? $user['first_name'] ?? '') . ' ' . ($invite['last_name'] ?? $user['last_name'] ?? ''));
                 Templates::notify(
                     $pdo,
@@ -166,7 +170,7 @@ final class InvitationController
                     $user['id'],
                     'invitation_accepted',
                     ['name' => $name ?: 'ورزشکار'],
-                    $invite['created_by'] === $invite['trainer_id'] ? CoachingLinks::athlete($user['id']) : null
+                    $invite['created_by'] === $invite['trainer_id'] ? CoachingLinks::athlete($user['id']) : $memberLink
                 );
             }
 

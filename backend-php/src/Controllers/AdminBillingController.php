@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Gymlic\Controllers;
 
 use Gymlic\Auth;
+use Gymlic\ClubLinks;
 use Gymlic\Cast;
 use Gymlic\Database;
 use Gymlic\Limits;
@@ -101,7 +102,7 @@ final class AdminBillingController
             ]);
 
             if ($notify) {
-                Templates::notify($pdo, $outcome['template'], $club['owner_id'], $admin['id'], 'broadcast', $outcome['vars'], '/finance');
+                Templates::notify($pdo, $outcome['template'], $club['owner_id'], $admin['id'], 'broadcast', $outcome['vars'], ClubLinks::SUBSCRIPTION);
             }
 
             $pdo->commit();
@@ -274,7 +275,7 @@ final class AdminBillingController
                         $admin['id'],
                         'broadcast',
                         ['days' => self::persianNumber($days), 'date' => Jalali::format($expiresAt, true), 'note' => $note ?? ''],
-                        '/finance'
+                        ClubLinks::SUBSCRIPTION
                     );
                 }
             }

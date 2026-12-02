@@ -6,6 +6,7 @@ namespace Gymlic\Controllers;
 use Gymlic\Acl;
 use Gymlic\AdminAccess;
 use Gymlic\Auth;
+use Gymlic\ClubLinks;
 use Gymlic\Cast;
 use Gymlic\Database;
 use Gymlic\Discounts;
@@ -381,7 +382,7 @@ final class AdminController
                 $admin['id'],
                 'broadcast',
                 ['date' => Jalali::format($expiresAt, true)],
-                '/finance'
+                ClubLinks::SUBSCRIPTION
             );
 
             $pdo->commit();
@@ -433,7 +434,7 @@ final class AdminController
                 $admin['id'],
                 'broadcast',
                 ['reason' => $note !== '' ? $note : 'برای پیگیری با پشتیبانی تماس بگیرید.'],
-                '/finance'
+                ClubLinks::SUBSCRIPTION
             );
         }
 
