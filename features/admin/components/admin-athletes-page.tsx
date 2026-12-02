@@ -6,10 +6,12 @@ import { UsersRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ProgressPhotos } from "@/features/progress/components/progress-photos";
-import { useIsSuperAdmin } from "../hooks/use-admin-access";
+import { useAdminCan, useIsSuperAdmin } from "../hooks/use-admin-access";
+import { AdminRecordsDialog, ATHLETE_RECORD_PERMISSIONS } from "./admin-records-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -27,13 +29,21 @@ import { SuspendToggle } from "@/features/admin/components/suspend-toggle";
 
 export function AdminAthletesPage() {
   const isSuper = useIsSuperAdmin();
+  const can = useAdminCan();
+  const canManageRecords = ATHLETE_RECORD_PERMISSIONS.some((permission) => can(permission));
   const [selected, setSelected] = useState<{ id: string; name: string } | null>(null);
-  const { data } = useQuery({
+  const [records, setRecords] = useState<{ id: string; name: string } | null>(null);
+  const [search, setSearch] = useState("");
+  const { data, isPending, isError } = useQuery({
     queryKey: ["admin", "athletes"],
     queryFn: async () => ({ rows: await listAdminProfiles("athlete") }),
   });
 
   const rows = data?.rows ?? [];
+  const term = search.trim().toLocaleLowerCase("fa");
+  const visible = term ? rows.filter((athlete) =>
+    [`${athlete.first_name ?? ""} ${athlete.last_name ?? ""}`, athlete.phone, athlete.trainer_name]
+      .some((value) => value?.toLocaleLowerCase("fa").includes(term))) : rows;
 
   return (
 
@@ -50,14 +60,22 @@ export function AdminAthletesPage() {
           <CardTitle className="text-base">
             لیست ورزشکاران ({formatNumber(rows.length)})
           </CardTitle>
+          {rows.length > 0 && (
+            <Input className="mt-3 max-w-md" aria-label="جست‌وجوی ورزشکار" placeholder="نام ورزشکار، مربی یا شمارهٔ تماس…"
+              value={search} onChange={(event) => setSearch(event.target.value)} />
+          )}
         </div>
 
-        {rows.length === 0 ? (
+        {isPending ? (
+          <p role="status" className="px-6 text-sm text-muted-foreground">در حال دریافت ورزشکاران…</p>
+        ) : isError ? (
+          <p role="alert" className="px-6 text-sm text-destructive">دریافت فهرست ورزشکاران ناموفق بود.</p>
+        ) : visible.length === 0 ? (
           <div className="px-6">
             <EmptyState
               icon={UsersRound}
-              title="هنوز ورزشکاری ثبت نشده است."
-              description="با ثبت‌نام اولین ورزشکار، اطلاعاتش اینجا نمایش داده می‌شود."
+              title={term ? "ورزشکاری با این مشخصات پیدا نشد." : "هنوز ورزشکاری ثبت نشده است."}
+              description={term ? "نام یا شمارهٔ دیگری را جست‌وجو کنید." : "با ثبت‌نام اولین ورزشکار، اطلاعاتش اینجا نمایش داده می‌شود."}
             />
           </div>
         ) : (
@@ -73,7 +91,7 @@ export function AdminAthletesPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((athlete) => {
+              {visible.map((athlete) => {
                 const name =
                   [athlete.first_name, athlete.last_name].filter(Boolean).join(" ") ||
                   "بدون نام";
@@ -113,6 +131,7 @@ export function AdminAthletesPage() {
                     <TableCell>
                       <div className="flex flex-wrap gap-2">
                         {isSuper && <Button variant="outline" size="sm" onClick={() => setSelected({ id: athlete.id, name })}>عکس‌های پیشرفت</Button>}
+                        {canManageRecords && <Button variant="outline" size="sm" onClick={() => setRecords({ id: athlete.id, name })}>مدیریت داده‌ها</Button>}
                         <SuspendToggle userId={athlete.id} isSuspended={athlete.is_suspended} />
                       </div>
                     </TableCell>
@@ -129,6 +148,9 @@ export function AdminAthletesPage() {
           {selected && <ProgressPhotos athleteId={selected.id} canEdit admin />}
         </DialogContent>
       </Dialog>
+      {records && canManageRecords && (
+        <AdminRecordsDialog scope="athletes" id={records.id} name={records.name} onClose={() => setRecords(null)} />
+      )}
     </div>
   );
 }

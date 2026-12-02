@@ -30,7 +30,7 @@ final class NutritionTrackingController
 
     // Text plans use the same colon-terminated headings as the plan viewer.
     // The occurrence count distinguishes repeated meal names.
-    private static function meals(PDO $pdo, array $plan): array
+    public static function meals(PDO $pdo, array $plan): array
     {
         $stmt = $pdo->prepare('SELECT m.id AS meal_key, m.meal_name,
             EXISTS (SELECT 1 FROM nutrition_plan_items i WHERE i.meal_id=m.id) AS has_items

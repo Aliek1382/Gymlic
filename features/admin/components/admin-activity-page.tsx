@@ -78,6 +78,7 @@ const ADMIN_ACTIONS = [
   "content_published",
   "content_saved",
   "content_deleted",
+  "managed_record_updated",
   "exercise_media_changed",
   // Plans and limits (PlanAccountsController, trainer billing).
   "plan_activate",
@@ -98,6 +99,7 @@ const ADMIN_ACTIONS = [
 
 const ACTION_LABEL: Record<string, string> = {
   ...PLAN_ACTION_LABEL,
+  managed_record_updated: "اصلاح دادهٔ ورزشکار یا عضویت",
   subscription_activated: "فعال‌سازی اشتراک باشگاه",
   payment_request_rejected: "رد درخواست پرداخت",
   club_status_changed: "تغییر وضعیت باشگاه",
@@ -294,6 +296,10 @@ export function AdminActivityPage() {
                 const libraryItem = log.action.startsWith("library_item_")
                   ? String(log.metadata?.name ?? "")
                   : "";
+                const managedRecord = log.action === "managed_record_updated"
+                  ? [log.subject_first_name, log.subject_last_name, log.metadata?.record_label]
+                      .filter(Boolean).join(" · ")
+                  : "";
                 const migration =
                   log.action === "migration_run"
                     ? `${String(log.metadata?.id ?? "")}${log.metadata?.ok === false ? " (ناموفق)" : ""}`
@@ -306,6 +312,7 @@ export function AdminActivityPage() {
                       : "";
                 const subjectName =
                   (billingDetail(log) || undefined) ??
+                  (managedRecord || undefined) ??
                   (roleOrLock || undefined) ??
                   SETTINGS_GROUP_LABEL[settingsGroup] ??
                   (migration ||
