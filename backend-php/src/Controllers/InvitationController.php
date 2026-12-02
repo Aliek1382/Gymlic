@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Gymlic\Controllers;
 
 use Gymlic\Auth;
+use Gymlic\CoachingLinks;
 use Gymlic\Database;
 use Gymlic\Limits;
 use Gymlic\PointsService;
@@ -157,14 +158,15 @@ final class InvitationController
             )->execute(['uid' => $user['id'], 'id' => $invite['id']]);
 
             if ($invite['created_by'] !== $user['id']) {
+                $name = trim(($invite['first_name'] ?? $user['first_name'] ?? '') . ' ' . ($invite['last_name'] ?? $user['last_name'] ?? ''));
                 Templates::notify(
                     $pdo,
                     'invitation_accepted',
                     $invite['created_by'],
                     $user['id'],
                     'invitation_accepted',
-                    ['name' => trim(($invite['first_name'] ?? '') . ' ' . ($invite['last_name'] ?? ''))],
-                    null
+                    ['name' => $name ?: 'ورزشکار'],
+                    $invite['created_by'] === $invite['trainer_id'] ? CoachingLinks::athlete($user['id']) : null
                 );
             }
 

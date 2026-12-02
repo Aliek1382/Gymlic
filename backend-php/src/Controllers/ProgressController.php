@@ -6,6 +6,7 @@ namespace Gymlic\Controllers;
 use Gymlic\Acl;
 use Gymlic\Auth;
 use Gymlic\Cast;
+use Gymlic\CoachingLinks;
 use Gymlic\Database;
 use Gymlic\Limits;
 use Gymlic\Response;
@@ -64,7 +65,7 @@ final class ProgressController
             'note'             => Validate::nullableString($data['note'] ?? null),
         ]);
 
-        self::notifyMeasurement($user, $athleteId);
+        self::notifyMeasurement($user, $athleteId, $id);
 
         Response::ok(['id' => $id], 201);
     }
@@ -224,7 +225,7 @@ final class ProgressController
      * notify_measurement_recorded (0020): an athlete's own entry notifies every
      * active trainer; a trainer's entry notifies the athlete.
      */
-    private static function notifyMeasurement(array $user, string $athleteId): void
+    private static function notifyMeasurement(array $user, string $athleteId, string $measurementId): void
     {
         $pdo = Database::connection();
         $name = trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? ''));
@@ -241,8 +242,8 @@ final class ProgressController
                     $row['trainer_id'],
                     $user['id'],
                     'measurement_recorded',
-                    ['name' => $name],
-                    '/athletes/' . $athleteId
+                    ['name' => $name ?: 'ورزشکار'],
+                    CoachingLinks::athlete($athleteId, ['measurement' => $measurementId])
                 );
             }
             return;

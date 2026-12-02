@@ -5,6 +5,7 @@ namespace Gymlic\Controllers;
 
 use Gymlic\Acl;
 use Gymlic\Auth;
+use Gymlic\CoachingLinks;
 use Gymlic\Database;
 use Gymlic\Limits;
 use Gymlic\PointsService;
@@ -259,8 +260,8 @@ final class PlanController
                 $plan['trainer_id'],
                 $user['id'],
                 $kind === 'nutrition' ? 'nutrition_completed' : 'workout_completed',
-                ['name' => trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? '')), 'title' => $plan['title']],
-                '/athletes/' . $user['id']
+                ['name' => trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? '')) ?: 'ورزشکار', 'title' => $plan['title']],
+                CoachingLinks::plan($kind, $user['id'], $plan['id'])
             );
         }
 

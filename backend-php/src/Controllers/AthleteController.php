@@ -151,7 +151,7 @@ final class AthleteController
 
         $stmt = Database::connection()->prepare(
             "SELECT i.id, i.code, i.first_name, i.last_name, i.phone, i.height_cm, i.weight_kg,
-                    i.created_at, i.expires_at,
+                    i.created_at, i.expires_at, UNIX_TIMESTAMP(i.expires_at) AS expires_at_epoch,
                     (SELECT COUNT(*) FROM workout_assignments w
                       WHERE w.invitation_id = i.id AND w.is_template = 0 AND w.status <> 'draft') AS workout_plan_count,
                     (SELECT COUNT(*) FROM nutrition_assignments n
@@ -166,7 +166,7 @@ final class AthleteController
             'items' => Cast::rows(
                 $stmt->fetchAll(),
                 ['height_cm', 'weight_kg'],
-                ['workout_plan_count', 'nutrition_plan_count']
+                ['workout_plan_count', 'nutrition_plan_count', 'expires_at_epoch']
             ),
         ]);
     }

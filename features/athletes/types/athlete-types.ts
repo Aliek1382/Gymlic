@@ -34,6 +34,7 @@ export interface PendingAthleteInvite {
   weightKg: number | null;
   createdAt: string;
   expiresAt: string;
+  expiresAtEpoch?: number;
   workoutPlanCount: number;
   nutritionPlanCount: number;
 }

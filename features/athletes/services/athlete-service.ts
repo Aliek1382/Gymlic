@@ -107,6 +107,7 @@ interface PendingInviteRow {
   weight_kg: number | null;
   created_at: string;
   expires_at: string;
+  expires_at_epoch?: number;
   workout_plan_count: number;
   nutrition_plan_count: number;
 }
@@ -123,6 +124,7 @@ export async function listPendingAthleteInvites(): Promise<PendingAthleteInvite[
     weightKg: row.weight_kg,
     createdAt: row.created_at,
     expiresAt: row.expires_at,
+    expiresAtEpoch: row.expires_at_epoch,
     workoutPlanCount: row.workout_plan_count,
     nutritionPlanCount: row.nutrition_plan_count,
   }));

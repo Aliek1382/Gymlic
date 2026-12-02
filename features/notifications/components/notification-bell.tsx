@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { formatRelativeTime, toPersianDigits } from "@/lib/persian";
 import { useMarkAllNotificationsRead, useMarkNotificationRead } from "../hooks/use-notification-actions";
 import { useNotifications } from "../hooks/use-notifications";
-import { NOTIFICATION_ICON } from "../constants/notifications";
+import { NOTIFICATION_ICON, notificationActionLabel } from "../constants/notifications";
 import type { NotificationItem } from "../types/notification-types";
 
 interface NotificationBellProps {
@@ -105,6 +105,7 @@ function NotificationRow({
   onRead: () => void;
 }) {
   const Icon = NOTIFICATION_ICON[notification.type] ?? Bell;
+  const action = notificationActionLabel(notification.type, notification.link);
 
   const content = (
     <div
@@ -124,6 +125,7 @@ function NotificationRow({
         <p className="text-[11px] text-muted-foreground">
           {formatRelativeTime(new Date(notification.createdAt))}
         </p>
+        {action && <p className="pt-1 text-xs font-medium text-primary">{action}</p>}
       </div>
       {!notification.isRead && (
         <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" />

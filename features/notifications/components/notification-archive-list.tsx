@@ -11,7 +11,7 @@ import { formatRelativeTime, toPersianDigits } from "@/lib/persian";
 import { EmptyState } from "@/features/dashboard/components/shared/empty-state";
 import { useMarkAllNotificationsRead, useMarkNotificationRead } from "../hooks/use-notification-actions";
 import { useNotificationsArchive } from "../hooks/use-notifications-archive";
-import { NOTIFICATION_ICON } from "../constants/notifications";
+import { NOTIFICATION_ICON, notificationActionLabel } from "../constants/notifications";
 import type { NotificationItem } from "../types/notification-types";
 
 export function NotificationArchiveList({ userId }: { userId: string }) {
@@ -112,6 +112,7 @@ function ArchiveRow({
   onRead: () => void;
 }) {
   const Icon = NOTIFICATION_ICON[notification.type] ?? Bell;
+  const action = notificationActionLabel(notification.type, notification.link);
 
   const content = (
     <div
@@ -131,6 +132,7 @@ function ArchiveRow({
         <p className="text-xs text-muted-foreground">
           {formatRelativeTime(new Date(notification.createdAt))}
         </p>
+        {action && <p className="pt-1 text-xs font-medium text-primary">{action}</p>}
       </div>
       {!notification.isRead && (
         <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" />
