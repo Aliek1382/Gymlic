@@ -32,6 +32,7 @@ import { SubscriptionStatusBadge } from "./subscription-status-badge";
 import { NotFoundNotice } from "@/components/not-found-notice";
 import { RouteLoading } from "@/components/layout/route-loading";
 import { ClubStatusToggle } from "./club-status-toggle";
+import { AdminRecordsDialog } from "./admin-records-dialog";
 import type { ClubStatus, PaymentRequestStatus } from "@/types/database.types";
 
 const CLUB_STATUS_LABEL: Record<ClubStatus, string> = {
@@ -81,6 +82,7 @@ export function AdminClubDetailPage() {
   const queryClient = useQueryClient();
   const [managing, setManaging] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [editingMembers, setEditingMembers] = useState(false);
   const router = useRouter();
   const { data: plans } = useQuery({
     queryKey: ["admin", "plans"],
@@ -122,6 +124,9 @@ export function AdminClubDetailPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {can("clubs.memberships") && (
+            <Button size="sm" variant="outline" onClick={() => setEditingMembers(true)}>مدیریت عضویت ورزشکاران</Button>
+          )}
           <ClubStatusToggle clubId={club.id} status={club.status} />
           {can("super") && (
             <Button size="sm" variant="outline" className="text-destructive" onClick={() => setDeleting(true)}>
@@ -131,6 +136,12 @@ export function AdminClubDetailPage() {
           )}
         </div>
       </div>
+      {editingMembers && can("clubs.memberships") && (
+        <AdminRecordsDialog scope="clubs" id={club.id} name={club.name} onClose={() => {
+          setEditingMembers(false);
+          void queryClient.invalidateQueries({ queryKey: ["admin", "club", id] });
+        }} />
+      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card className="gap-2 py-5">
