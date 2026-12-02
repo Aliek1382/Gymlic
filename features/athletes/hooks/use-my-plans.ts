@@ -9,5 +9,6 @@ export function useMyPlans(kind: PlanKind) {
   return useQuery({
     queryKey: ["athletes", "my-plans", kind],
     queryFn: () => listMyPlans(kind),
+    ...(kind === "workout" && { staleTime: 0, refetchOnWindowFocus: true }),
   });
 }

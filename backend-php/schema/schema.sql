@@ -258,6 +258,9 @@ CREATE TABLE workout_assignments (
   -- instead of typing description free-text; the two are never mixed on one
   -- assignment (see workout_plan_days below).
   builder_mode   ENUM('text','structured') NOT NULL DEFAULT 'text',
+  schedule_mode  ENUM('weekly','four_week') NULL,
+  starts_on      DATE NULL,
+  release_mode   ENUM('all','weekly','daily') NOT NULL DEFAULT 'all',
   assigned_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   KEY idx_wa_club (club_id),

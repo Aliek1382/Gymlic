@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import type { WorkoutSchedule } from "@/features/athletes/utils/workout-period";
 
 export type TrendDirection = "up" | "down" | "flat";
 
@@ -135,6 +136,7 @@ export interface AthletePlanSummary {
   // Only meaningfully "structured" for the workout card; the nutrition card
   // always reads "text" since nutrition plans never gained the builder.
   builderMode: "text" | "structured";
+  workoutSchedule?: WorkoutSchedule | null;
   // A pending invoice withholds the plan's content; only the amount is sent.
   invoice: { id: string; number: string; amountToman: number } | null;
 }

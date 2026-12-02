@@ -1,7 +1,8 @@
 import { api, fullName } from "@/lib/api/client";
+import { readWorkoutSchedule, type WorkoutScheduleRow } from "@/features/athletes/utils/workout-period";
 import type { AthleteDashboardData, AthletePlanSummary } from "../types/dashboard-types";
 
-interface PlanRow {
+interface PlanRow extends WorkoutScheduleRow {
   id: string;
   title: string;
   description: string | null;
@@ -20,6 +21,7 @@ function mapPlan(row: PlanRow | null): AthletePlanSummary | null {
     description: row.description,
     assignedAt: row.assigned_at,
     builderMode: row.builder_mode ?? "text",
+    workoutSchedule: readWorkoutSchedule(row),
     invoice:
       row.locked && row.invoice
         ? { id: row.invoice.id, number: row.invoice.number, amountToman: row.invoice.amount_toman }

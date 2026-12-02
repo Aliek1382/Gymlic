@@ -68,6 +68,8 @@ import { PlanPrintArea } from "./plan-print-area";
 import { PlanSections } from "./plan-sections";
 import { StructuredNutritionBuilder } from "./structured-nutrition-builder";
 import { StructuredWorkoutBuilder } from "./structured-workout-builder";
+import { WorkoutScheduleFields } from "./workout-schedule-fields";
+import { currentWorkoutPlanId, WORKOUT_SCHEDULE_LABEL, workoutToday, type WorkoutSchedule } from "../utils/workout-period";
 import { NutritionDayBuilder } from "./nutrition-day-builder";
 import { WorkoutDayBuilder } from "./workout-day-builder";
 
@@ -155,7 +157,8 @@ export function PlanBrowser({
   // should currently be following. Shifts automatically to a newer plan
   // once one is saved, since it's derived from assignedAt rather than
   // tracked as separate state.
-  const latestPlanId = plans.data?.find((plan) => plan.status === "active")?.id;
+  const latestPlanId = kind === "workout" ? currentWorkoutPlanId(plans.data ?? [], workoutToday())
+    : plans.data?.find((plan) => plan.status === "active")?.id;
 
   const editForm = useForm<PlanFormValues>({
     resolver: zodResolver(planSchema),
@@ -170,6 +173,7 @@ export function PlanBrowser({
   // this session can't switch it back to text.
   const [editBuilderMode, setEditBuilderMode] = useState<"text" | "structured">("text");
   const [editTextMode, setEditTextMode] = useState<"picker" | "manual">("picker");
+  const [editSchedule, setEditSchedule] = useState<WorkoutSchedule | null>(null);
 
   useEffect(() => {
     if (editingPlan) {
@@ -177,8 +181,9 @@ export function PlanBrowser({
         title: editingPlan.title,
         description: editingPlan.description ?? "",
       });
-      setEditBuilderMode(editingPlan.builderMode);
+      setEditBuilderMode(editingPlan.workoutSchedule ? "structured" : editingPlan.builderMode);
       setEditTextMode("picker");
+      setEditSchedule(editingPlan.workoutSchedule ?? null);
     }
   }, [editingPlan, editForm]);
 
@@ -221,6 +226,7 @@ export function PlanBrowser({
             ? editingPlan.description
             : values.description || null,
         status: editingPlan.status === "draft" ? "draft" : "active",
+        workoutSchedule: editingPlan.status === "draft" && editBuilderMode === "structured" ? editSchedule : null,
       });
       toast.success("تغییرات ذخیره شد.");
       setEditingPlan(null);
@@ -355,6 +361,7 @@ export function PlanBrowser({
               )}
               <PlanSections
                 planId={selectedPlan.id}
+                schedule={selectedPlan.workoutSchedule}
                 description={selectedPlan.description}
                 kind={kind}
                 builderMode={selectedPlan.builderMode}
@@ -499,12 +506,17 @@ export function PlanBrowser({
                   </div>
                 )}
 
+                {kind === "workout" && editBuilderMode === "structured" && (
+                  editingPlan.status === "draft"
+                    ? <WorkoutScheduleFields value={editSchedule} onChange={setEditSchedule} />
+                    : editSchedule && <p className="text-sm text-muted-foreground">{WORKOUT_SCHEDULE_LABEL[editSchedule.mode]}</p>
+                )}
                 {editBuilderMode === "structured" ? (
                   // Everything below the title autosaves through
                   // WorkoutPlanBuilderController / NutritionPlanBuilderController —
                   // there's nothing else for this form's submit to do.
                   kind === "workout" ? (
-                    <StructuredWorkoutBuilder assignmentId={editingPlan.id} />
+                    <StructuredWorkoutBuilder key={editingPlan.id} assignmentId={editingPlan.id} schedule={editSchedule} />
                   ) : (
                     <StructuredNutritionBuilder
                       assignmentId={editingPlan.id}
@@ -548,7 +560,7 @@ export function PlanBrowser({
                   disabled={savePlan.isPending}
                 >
                   {savePlan.isPending && <Loader2 className="animate-spin" />}
-                  {editBuilderMode === "structured" ? "ذخیره عنوان" : "ذخیره تغییرات"}
+                  ذخیرهٔ تغییرات
                 </Button>
               </form>
             </DialogContent>

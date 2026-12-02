@@ -31,6 +31,9 @@ import { useWorkoutPlanDays } from "../hooks/use-workout-plan-days";
 import { useWorkoutPlanExerciseActions } from "../hooks/use-workout-plan-exercise-actions";
 import { useWorkoutPlanWeekCopy } from "../hooks/use-workout-plan-week-copy";
 import type { WorkoutPlanDay, WorkoutPlanExerciseEntry } from "../types/workout-plan-builder-types";
+import { dateFromKey, getTodayWeekday, splitWeekdayHeading } from "../utils/workout-plan-weekday";
+import { addWorkoutDays, type WorkoutSchedule } from "../utils/workout-period";
+import { WEEKDAYS, type Weekday } from "../utils/workout-plan-text";
 
 // Every field here autosaves — there is no "ذخیره" button anywhere in this
 // component. A day's name and every exercise's numbers are written straight
@@ -409,9 +412,17 @@ function CopyDayControl({
   );
 }
 
-function DayCard({ assignmentId, day }: { assignmentId: string; day: WorkoutPlanDay }) {
+function DayCard({ assignmentId, day, scheduled }: { assignmentId: string; day: WorkoutPlanDay; scheduled: boolean }) {
   const { renameDay, removeDay } = useWorkoutPlanDayActions(assignmentId);
   const [dayName, setDayName] = useState(day.dayName ?? "");
+  const labelled = splitWeekdayHeading(dayName);
+
+  function chooseWeekday(weekday: Weekday) {
+    const label = labelled ? labelled.label : dayName.trim();
+    const name = label ? `${weekday} — ${label}` : weekday;
+    setDayName(name);
+    saveDayName(name);
+  }
 
   const saveDayName = useDebouncedCallback(
     (value: string) => renameDay.mutate({ dayId: day.id, dayName: value || null }),
@@ -433,13 +444,28 @@ function DayCard({ assignmentId, day }: { assignmentId: string; day: WorkoutPlan
       defaultOpen
     >
       <div className="space-y-3">
+        {scheduled && (
+          <Select value={labelled?.weekday ?? ""} onValueChange={(value) => chooseWeekday(value as Weekday)}>
+            <SelectTrigger aria-label="روز هفتهٔ این جلسه" className="w-full sm:w-48">
+              <SelectValue placeholder="روز هفته را انتخاب کنید" />
+            </SelectTrigger>
+            <SelectContent>
+              {WEEKDAYS.map((day) => <SelectItem key={day} value={day}>{day}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        )}
         <Input
-          value={dayName}
+          aria-label="عنوان جلسه"
+          value={scheduled && labelled ? labelled.label ?? "" : dayName}
           onChange={(e) => {
-            setDayName(e.target.value);
-            saveDayName(e.target.value);
+            const label = e.target.value;
+            const name = scheduled && labelled
+              ? label ? `${labelled.weekday} — ${label}` : labelled.weekday
+              : label;
+            setDayName(name);
+            saveDayName(name);
           }}
-          placeholder="نام روز (مثلا سینه و سه‌سر)"
+          placeholder="عنوان جلسه (مثلاً سینه و سه‌سر)"
         />
 
         <div className="space-y-2">
@@ -477,17 +503,19 @@ function DayCard({ assignmentId, day }: { assignmentId: string; day: WorkoutPlan
 function CopyWeekControl({
   assignmentId,
   weekNumber,
+  availableWeeks,
 }: {
   assignmentId: string;
   weekNumber: number;
+  availableWeeks?: number[];
 }) {
   const copyWeek = useWorkoutPlanWeekCopy(assignmentId);
   const [open, setOpen] = useState(false);
-  const [targetWeek, setTargetWeek] = useState(String(weekNumber + 1));
+  const [targetWeek, setTargetWeek] = useState(String(availableWeeks?.[0] ?? weekNumber + 1));
 
   async function handleCopy() {
     const target = parseOptionalInt(targetWeek);
-    if (!target) return;
+    if (!target || (availableWeeks && !availableWeeks.includes(target))) return;
     try {
       await copyWeek.mutateAsync({ sourceWeekNumber: weekNumber, targetWeekNumber: target });
       toast.success("هفته کپی شد.");
@@ -496,6 +524,8 @@ function CopyWeekControl({
       toast.error(getErrorMessage(error, "کپی هفته با خطا مواجه شد."));
     }
   }
+
+  if (availableWeeks?.length === 0) return null;
 
   if (!open) {
     return (
@@ -510,12 +540,19 @@ function CopyWeekControl({
     <div className="flex flex-wrap items-end gap-2 rounded-lg bg-muted/50 p-2">
       <div className="space-y-1">
         <Label className="text-xs">شماره هفته مقصد</Label>
-        <Input
-          value={targetWeek}
-          onChange={(e) => setTargetWeek(e.target.value)}
-          inputMode="numeric"
-          className="w-24 text-center"
-        />
+        {availableWeeks ? (
+          <Select value={targetWeek} onValueChange={setTargetWeek}>
+            <SelectTrigger aria-label="هفتهٔ مقصد"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {availableWeeks.map((week) => (
+                <SelectItem key={week} value={String(week)}>هفته {toPersianDigits(week)}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : (
+          <Input value={targetWeek} onChange={(e) => setTargetWeek(e.target.value)}
+            inputMode="numeric" className="w-24 text-center" />
+        )}
       </div>
       <Button type="button" size="sm" disabled={copyWeek.isPending} onClick={handleCopy}>
         {copyWeek.isPending && <Loader2 className="animate-spin" />}
@@ -535,7 +572,10 @@ function CopyWeekControl({
  * writes straight through WorkoutPlanBuilderController, so leaving this
  * dialog mid-edit loses nothing.
  */
-export function StructuredWorkoutBuilder({ assignmentId }: { assignmentId: string }) {
+export function StructuredWorkoutBuilder({ assignmentId, schedule }: {
+  assignmentId: string;
+  schedule?: WorkoutSchedule | null;
+}) {
   const days = useWorkoutPlanDays(assignmentId);
   const { createDay } = useWorkoutPlanDayActions(assignmentId);
 
@@ -545,16 +585,22 @@ export function StructuredWorkoutBuilder({ assignmentId }: { assignmentId: strin
     return [...set].sort((a, b) => a - b);
   }, [days.data]);
   const [extraWeeks, setExtraWeeks] = useState<number[]>([]);
+  const maxWeek = schedule ? (schedule.mode === "four_week" ? 4 : 1) : null;
   const weeks = useMemo(() => {
-    const set = new Set([...existingWeeks, ...extraWeeks]);
+    const visible = maxWeek ? Array.from({ length: maxWeek }, (_, index) => index + 1) : extraWeeks;
+    const set = new Set([...existingWeeks, ...visible]);
     return [...set].sort((a, b) => a - b);
-  }, [existingWeeks, extraWeeks]);
+  }, [existingWeeks, extraWeeks, maxWeek]);
 
-  const [selectedWeek, setSelectedWeek] = useState(1);
+  const [requestedWeek, setSelectedWeek] = useState(1);
+  const selectedWeek = weeks.includes(requestedWeek) ? requestedWeek : 1;
 
   const weekDays = (days.data ?? [])
     .filter((day) => day.weekNumber === selectedWeek)
     .sort((a, b) => a.sortOrder - b.sortOrder);
+  const emptyWeeks = maxWeek === 4
+    ? weeks.filter((week) => week <= 4 && !(days.data ?? []).some((day) => day.weekNumber === week))
+    : undefined;
 
   function handleAddWeek() {
     const next = Math.max(...weeks) + 1;
@@ -564,10 +610,16 @@ export function StructuredWorkoutBuilder({ assignmentId }: { assignmentId: strin
 
   async function handleAddDay() {
     try {
+      const start = schedule && addWorkoutDays(schedule.startsOn, (selectedWeek - 1) * 7);
+      const used = new Set(weekDays.map((day) => splitWeekdayHeading(day.dayName ?? "")?.weekday));
+      const weekday = start
+        ? Array.from({ length: 7 }, (_, index) => getTodayWeekday(dateFromKey(addWorkoutDays(start, index))))
+            .find((day) => !used.has(day)) ?? getTodayWeekday(dateFromKey(start))
+        : null;
       await createDay.mutateAsync({
         weekNumber: selectedWeek,
-        dayNumber: weekDays.length + 1,
-        dayName: null,
+        dayNumber: Math.max(0, ...weekDays.map((day) => day.dayNumber)) + 1,
+        dayName: weekday,
       });
     } catch (error) {
       toast.error(getErrorMessage(error, "افزودن روز با خطا مواجه شد."));
@@ -582,7 +634,7 @@ export function StructuredWorkoutBuilder({ assignmentId }: { assignmentId: strin
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <Tabs value={String(selectedWeek)} onValueChange={(v) => setSelectedWeek(Number(v))}>
-          <TabsList>
+          <TabsList className="h-auto flex-wrap justify-start">
             {weeks.map((week) => (
               <TabsTrigger key={week} value={String(week)}>
                 هفته {toPersianDigits(week)}
@@ -590,17 +642,20 @@ export function StructuredWorkoutBuilder({ assignmentId }: { assignmentId: strin
             ))}
           </TabsList>
         </Tabs>
-        <Button type="button" size="sm" variant="ghost" onClick={handleAddWeek}>
+        {!schedule && <Button type="button" size="sm" variant="ghost" onClick={handleAddWeek}>
           <Plus />
           هفته جدید
-        </Button>
+        </Button>}
       </div>
 
-      <CopyWeekControl assignmentId={assignmentId} weekNumber={selectedWeek} />
+      {maxWeek !== 1 && weekDays.length > 0 && (
+        <CopyWeekControl key={`${selectedWeek}:${emptyWeeks?.join(",") ?? ""}`} assignmentId={assignmentId}
+          weekNumber={selectedWeek} availableWeeks={emptyWeeks} />
+      )}
 
       <div className="space-y-2">
         {weekDays.map((day) => (
-          <DayCard key={day.id} assignmentId={assignmentId} day={day} />
+          <DayCard key={day.id} assignmentId={assignmentId} day={day} scheduled={!!schedule} />
         ))}
       </div>
 
@@ -609,7 +664,7 @@ export function StructuredWorkoutBuilder({ assignmentId }: { assignmentId: strin
         size="sm"
         variant="outline"
         className="w-full"
-        disabled={createDay.isPending}
+        disabled={createDay.isPending || (maxWeek !== null && selectedWeek > maxWeek)}
         onClick={handleAddDay}
       >
         {createDay.isPending ? <Loader2 className="animate-spin" /> : <Plus />}

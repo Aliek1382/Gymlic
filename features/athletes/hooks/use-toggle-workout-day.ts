@@ -8,10 +8,11 @@ import {
   logWorkoutDay,
 } from "../services/workout-log-service";
 import { getPersianWeekStart, toDateKey } from "../utils/workout-plan-weekday";
+import { workoutToday } from "../utils/workout-period";
 
 // Ticks a day for today, or clears the tick when `existingLogId` is given —
 // the caller already knows whether this week holds a log for the day.
-export function useToggleWorkoutDay(assignmentId: string) {
+export function useToggleWorkoutDay(assignmentId: string, scheduled = false) {
   const queryClient = useQueryClient();
   const weekStart = toDateKey(getPersianWeekStart());
 
@@ -25,7 +26,7 @@ export function useToggleWorkoutDay(assignmentId: string) {
     }) =>
       existingLogId
         ? deleteWorkoutDayLog(existingLogId)
-        : logWorkoutDay(assignmentId, dayKey, toDateKey(new Date())),
+        : logWorkoutDay(assignmentId, dayKey, scheduled ? workoutToday() : toDateKey(new Date())),
     onSuccess: (result) => {
       if (notifyIfQueued(result)) return;
       void queryClient.invalidateQueries({ queryKey: ["athletes", "weekly-workout"] });

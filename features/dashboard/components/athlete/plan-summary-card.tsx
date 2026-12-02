@@ -58,6 +58,9 @@ export function PlanSummaryCard({
                 isActivePlan
                 dayLogging={planKind === "workout"}
                 builderMode={plan.builderMode}
+                schedule={plan.workoutSchedule}
+                athleteView
+                todayOnly={planKind === "workout"}
               />
             )}
           </div>

@@ -9,8 +9,18 @@ use PDO;
 final class TrainingAdherence
 {
     /** A single-week structured plan repeats. Numbered multi-week plans follow the assignment calendar. */
-    public static function structuredDays(array $plan, array $days, string $week): array
+    public static function structuredDays(array $plan, array $days, string $today): array
     {
+        if (isset($plan['schedule_mode'])) {
+            $week = WorkoutPeriod::weekNumber($plan, $today);
+            if ($week === 0 || ($plan['schedule_mode'] === 'four_week' && $week > 4)) {
+                return [];
+            }
+            $week = $plan['schedule_mode'] === 'weekly' ? 1 : $week;
+            return array_values(array_filter($days, static fn (array $day): bool => (int) $day['week_number'] === $week));
+        }
+
+        $week = TrainingWeek::weekStart($today);
         $base = TrainingWeek::weekStart(substr($plan['assigned_at'], 0, 10));
         $offset = (int)(new DateTimeImmutable($base))->diff(new DateTimeImmutable($week))->format('%r%a');
         if ($offset < 0) {
@@ -23,20 +33,22 @@ final class TrainingAdherence
             : $days;
     }
 
-    public static function sessions(array $plan, array $days, string $week): array
+    public static function sessions(array $plan, array $days, string $today): array
     {
         if (($plan['builder_mode'] ?? 'text') !== 'structured') {
             $headings = TrainingWeek::sessionHeadings($plan['description']);
-            return array_map(static fn (string $heading): array => ['key' => $heading, 'legacy' => $heading], $headings);
+            return array_map(static fn (string $heading): array =>
+                ['key' => $heading, 'legacy' => $heading, 'released' => true], $headings);
         }
         $result = [];
-        foreach (self::structuredDays($plan, $days, $week) as $day) {
+        foreach (self::structuredDays($plan, $days, $today) as $day) {
             if (!$day['has_exercises']) {
                 continue;
             }
             $digits = ['0'=>'۰','1'=>'۱','2'=>'۲','3'=>'۳','4'=>'۴','5'=>'۵','6'=>'۶','7'=>'۷','8'=>'۸','9'=>'۹'];
             $heading = trim($day['day_name'] ?? '') ?: strtr("هفته {$day['week_number']} — روز {$day['day_number']}", $digits);
-            $result[] = ['key' => 'day:' . $day['id'], 'legacy' => $heading];
+            $result[] = ['key' => 'day:' . $day['id'], 'legacy' => $heading,
+                'released' => WorkoutPeriod::released($plan, $day, $today)];
         }
         return $result;
     }
@@ -78,9 +90,12 @@ final class TrainingAdherence
     public static function summary(PDO $pdo, array $plans, array $logs, ?string $today = null): array
     {
         $today ??= TrainingWeek::today();
-        $week = TrainingWeek::weekStart($today);
         $structuredIds = array_column(array_filter($plans, static fn (array $plan): bool => ($plan['builder_mode'] ?? '') === 'structured'), 'id');
         $days = self::loadDays($pdo, $structuredIds);
+        $starts = [];
+        foreach ($plans as $plan) {
+            $starts[$plan['id']] = WorkoutPeriod::weekStart($plan, $today);
+        }
         $ticks = [];
         $dates = [];
         foreach ($logs as $log) {
@@ -89,7 +104,7 @@ final class TrainingAdherence
                 continue;
             }
             $dates[$log['athlete_id']][] = $date;
-            if ($date >= $week) {
+            if (isset($starts[$log['assignment_id']]) && $date >= $starts[$log['assignment_id']]) {
                 $ticks[$log['assignment_id']][$log['day_key']] = $log['id'] ?? true;
             }
         }
@@ -97,14 +112,15 @@ final class TrainingAdherence
         $result = [];
         foreach ($plans as $plan) {
             $assignment = $plan['id'];
-            $schedule = self::sessions($plan, $days[$assignment] ?? [], $week);
-            $done = self::completedSessions($schedule, $ticks[$assignment] ?? []);
+            $schedule = self::sessions($plan, $days[$assignment] ?? [], $today);
+            $released = array_filter($schedule, static fn (array $session): bool => $session['released']);
+            $done = self::completedSessions($released, $ticks[$assignment] ?? []);
             $count = count($schedule);
             $result[$plan['athlete_id']] = [
                 'assignmentId' => $assignment, 'sessionsPerWeek' => $count, 'doneThisWeek' => count($done),
                 'percent' => $count > 0 ? (int)round(100 * count($done) / $count) : null,
                 'streakWeeks' => TrainingWeek::streak($dates[$plan['athlete_id']] ?? [], $today),
-                'scheduledKeys' => array_column($schedule, 'key'), 'doneKeys' => (object)$done,
+                'scheduledKeys' => array_column($released, 'key'), 'doneKeys' => (object)$done,
             ];
         }
         return $result;
@@ -115,7 +131,8 @@ final class TrainingAdherence
         // A linked coach sees their own issued plans and ticks.
         $stmt = $pdo->prepare("SELECT a.* FROM workout_assignments a
             JOIN trainer_athletes ta ON ta.athlete_id=a.athlete_id AND ta.trainer_id=a.trainer_id AND ta.status='active'
-            WHERE a.trainer_id=? AND a.status='active' AND a.is_template=0 ORDER BY a.assigned_at DESC,a.id DESC");
+            WHERE a.trainer_id=? AND a.status='active' AND a.is_template=0"
+            . WorkoutPeriod::inEffectSql('a') . WorkoutPeriod::newestSql('a'));
         $stmt->execute([$trainerId]);
         $plans = [];
         foreach ($stmt->fetchAll() as $plan) {

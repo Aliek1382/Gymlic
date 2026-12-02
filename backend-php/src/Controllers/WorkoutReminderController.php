@@ -14,13 +14,18 @@ use Gymlic\Templates;
 use Gymlic\TrainingWeek;
 use Gymlic\TrainingAdherence;
 use Gymlic\Validate;
+use Gymlic\WorkoutPeriod;
 use PDO;
 
 final class WorkoutReminderController
 {
     // Match the workout page's most recently assigned active plan.
-    private const ACTIVE_PLAN = "SELECT w.id FROM workout_assignments w WHERE w.athlete_id = %s
-        AND w.status='active' AND w.is_template=0 ORDER BY w.assigned_at DESC, w.id DESC LIMIT 1";
+    private static function activePlan(string $athlete, ?string $date = null): string
+    {
+        return "SELECT w.id FROM workout_assignments w WHERE w.athlete_id = {$athlete}
+            AND w.status='active' AND w.is_template=0" . WorkoutPeriod::inEffectSql('w', $date)
+            . WorkoutPeriod::newestSql('w') . ' LIMIT 1';
+    }
 
     private static function now(): DateTimeImmutable
     {
@@ -39,10 +44,11 @@ final class WorkoutReminderController
         $rows = ($plan['builder_mode'] ?? 'text') === 'structured'
             ? (TrainingAdherence::loadDays($pdo, [$plan['id']])[$plan['id']] ?? [])
             : [];
-        $sessions = TrainingAdherence::sessions($plan, $rows, TrainingWeek::weekStart($today));
+        $sessions = TrainingAdherence::sessions($plan, $rows, $today);
         $days = self::namedDays(array_column($sessions, 'legacy'));
         $hasExercises = (bool)array_filter($rows, static fn (array $row): bool => (bool)$row['has_exercises']);
-        return ['automatic' => $days !== [] || ($hasExercises && $sessions === []), 'days' => $days, 'sessions' => $sessions];
+        return ['automatic' => isset($plan['schedule_mode']) || $days !== [] || ($hasExercises && $sessions === []),
+            'days' => $days, 'sessions' => array_filter($sessions, static fn (array $session): bool => $session['released'])];
     }
 
     private static function namedDays(array $headings): array
@@ -59,7 +65,7 @@ final class WorkoutReminderController
             return;
         }
         $pdo = Database::connection();
-        $stmt = $pdo->prepare('SELECT * FROM workout_assignments WHERE id=(' . sprintf(self::ACTIVE_PLAN, '?') . ')');
+        $stmt = $pdo->prepare('SELECT * FROM workout_assignments WHERE id=(' . self::activePlan('?') . ')');
         $stmt->execute([$id]);
         $plan = $stmt->fetch();
         if (!$plan || InvoiceController::isLocked('workout_plan', $plan['id'])) {
@@ -116,7 +122,7 @@ final class WorkoutReminderController
         $earliest = $now->modify('-59 minutes');
         $start = $earliest->format('Y-m-d') === $date ? $earliest->format('H:i:s') : '00:00:00';
         $weekday = TrainingWeek::WEEKDAYS[((int)$now->format('w') + 1) % 7];
-        $active = sprintf(self::ACTIVE_PLAN, 'r.athlete_id');
+        $active = self::activePlan('r.athlete_id', $date);
         $due = $pdo->prepare("SELECT w.*,r.remind_at,r.manual_days FROM workout_reminders r
             JOIN profiles p ON p.id=r.athlete_id
             JOIN workout_assignments w ON w.id=($active)
@@ -128,7 +134,6 @@ final class WorkoutReminderController
             AND ?=($active)");
         $readLogs = $pdo->prepare('SELECT id,day_key,completed_on FROM workout_day_logs
             WHERE assignment_id=? AND athlete_id=? AND completed_on BETWEEN ? AND ? FOR UPDATE');
-        $week = TrainingWeek::weekStart($date);
         foreach ($due->fetchAll() as $plan) {
             $schedule = self::schedule($pdo, $plan, $date);
             $days = $schedule['automatic'] ? $schedule['days'] : json_decode($plan['manual_days'], true);
@@ -144,7 +149,7 @@ final class WorkoutReminderController
                     $pdo->rollBack();
                     continue;
                 }
-                $readLogs->execute([$plan['id'], $plan['athlete_id'], $week, $date]);
+                $readLogs->execute([$plan['id'], $plan['athlete_id'], WorkoutPeriod::weekStart($plan, $date), $date]);
                 $logs = $readLogs->fetchAll();
                 $link = self::reminderLink($plan['id'], $schedule, $logs, $date, $weekday);
                 if ($link === null || !Templates::notify($pdo, 'workout_reminder', $plan['athlete_id'], null,

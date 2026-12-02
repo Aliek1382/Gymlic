@@ -11,6 +11,7 @@ use Gymlic\Database;
 use Gymlic\ErrorLog;
 use Gymlic\Limits;
 use Gymlic\Response;
+use Gymlic\WorkoutPeriod;
 use Gymlic\Subscriptions;
 use PDO;
 
@@ -29,10 +30,13 @@ final class DashboardController
 
         foreach (['workout' => 'todays_workout', 'nutrition' => 'nutrition_plan'] as $kind => $key) {
             $extraColumn = ', ' . PlanController::builderModeColumn($kind);
+            $scheduleColumns = $kind === 'workout' ? WorkoutPeriod::viewColumns() : '';
+            $inEffect = $kind === 'workout' ? WorkoutPeriod::inEffectSql() : '';
+            $order = $kind === 'workout' ? WorkoutPeriod::newestSql() : ' ORDER BY assigned_at DESC, id DESC';
             $stmt = $pdo->prepare(
-                'SELECT id, title, description, assigned_at' . $extraColumn . ' FROM ' . Acl::planTable($kind) . "
+                'SELECT id, title, description, assigned_at' . $extraColumn . $scheduleColumns . ' FROM ' . Acl::planTable($kind) . "
                  WHERE athlete_id = :athlete_id AND status = 'active' AND is_template = 0
-                 ORDER BY assigned_at DESC LIMIT 1"
+                 {$inEffect}{$order} LIMIT 1"
             );
             $stmt->execute(['athlete_id' => $user['id']]);
             $row = $stmt->fetch() ?: null;

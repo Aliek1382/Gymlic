@@ -44,6 +44,8 @@ import type { NutritionPlanMeal } from "../types/nutrition-plan-builder-types";
 import { NutritionDayBuilder } from "./nutrition-day-builder";
 import { StructuredNutritionBuilder } from "./structured-nutrition-builder";
 import { StructuredWorkoutBuilder } from "./structured-workout-builder";
+import { WorkoutScheduleFields } from "./workout-schedule-fields";
+import { currentWorkoutPlanId, workoutToday, type WorkoutSchedule } from "../utils/workout-period";
 import { WorkoutDayBuilder } from "./workout-day-builder";
 
 const KIND_LABEL: Record<PlanKind, { title: string; icon: typeof Dumbbell }> = {
@@ -76,6 +78,7 @@ export function PlanDialog({
   const [builderMode, setBuilderMode] = useState<"text" | "structured">("text");
   const [textMode, setTextMode] = useState<"picker" | "manual">("picker");
   const [creatingStructuredDraft, setCreatingStructuredDraft] = useState(false);
+  const [workoutSchedule, setWorkoutSchedule] = useState<WorkoutSchedule | null>(null);
   const queryClient = useQueryClient();
   const athleteId = "athleteId" in target ? target.athleteId : null;
   const plans = usePlans(kind, target, open);
@@ -91,7 +94,8 @@ export function PlanDialog({
   // The most recently assigned active plan — highlighted as what the
   // athlete should currently be following. Shifts automatically once a
   // newer active plan is saved, since it's derived from assignedAt.
-  const latestPlanId = plans.data?.find((plan) => plan.status === "active")?.id;
+  const latestPlanId = kind === "workout" ? currentWorkoutPlanId(plans.data ?? [], workoutToday())
+    : plans.data?.find((plan) => plan.status === "active")?.id;
 
   const form = useForm<PlanFormValues>({
     resolver: zodResolver(planSchema),
@@ -108,6 +112,8 @@ export function PlanDialog({
       form.reset({ title: draft.title, description: draft.description ?? "" });
       setDraftId(draft.id);
       setBuilderMode(draft.builderMode);
+      setWorkoutSchedule(draft.workoutSchedule ?? null);
+      if (draft.workoutSchedule) setBuilderMode("structured");
     }
     setHydrated(true);
   }, [open, hydrated, plans.isLoading, plans.data, form]);
@@ -124,6 +130,7 @@ export function PlanDialog({
         title,
         description: null,
         status: "draft",
+        workoutSchedule: kind === "workout" ? workoutSchedule : null,
       });
       setDraftId(result.id);
     } catch (error) {
@@ -153,6 +160,7 @@ export function PlanDialog({
         title: values.title,
         description: builderMode === "structured" ? null : values.description || null,
         status,
+        workoutSchedule: kind === "workout" && builderMode === "structured" ? workoutSchedule : null,
       });
 
       if (status === "draft") {
@@ -184,6 +192,7 @@ export function PlanDialog({
       form.reset({ title: draft.title, description: draft.description ?? "" });
       setDraftId(draft.id);
       setBuilderMode(draft.builderMode);
+      setWorkoutSchedule(null);
       toast.success("قالب اعمال شد — قبل از ثبت می‌توانید ویرایش کنید.");
     } catch (error) {
       toast.error(getErrorMessage(error, "اعمال قالب با خطا مواجه شد."));
@@ -228,6 +237,7 @@ export function PlanDialog({
       setHydrated(false);
       setDraftId(null);
       setBuilderMode("text");
+      setWorkoutSchedule(null);
       setTextMode("picker");
       form.reset({ title: "", description: "" });
     }
@@ -320,6 +330,7 @@ export function PlanDialog({
               <Button
                 type="button"
                 size="sm"
+                disabled={kind === "workout" && !!draftId && !!workoutSchedule}
                 variant={builderMode === "text" && textMode === "picker" ? "default" : "outline"}
                 onClick={() => {
                   setBuilderMode("text");
@@ -331,6 +342,7 @@ export function PlanDialog({
               <Button
                 type="button"
                 size="sm"
+                disabled={kind === "workout" && !!draftId && !!workoutSchedule}
                 variant={builderMode === "text" && textMode === "manual" ? "default" : "outline"}
                 onClick={() => {
                   setBuilderMode("text");
@@ -343,7 +355,12 @@ export function PlanDialog({
                 type="button"
                 size="sm"
                 variant={builderMode === "structured" ? "default" : "outline"}
-                onClick={() => setBuilderMode("structured")}
+                onClick={() => {
+                  setBuilderMode("structured");
+                  if (kind === "workout" && !draftId && !workoutSchedule) {
+                    setWorkoutSchedule({ mode: "weekly", startsOn: workoutToday(), release: "all" });
+                  }
+                }}
               >
                 {kind === "workout"
                   ? "ساخت ساختاریافته (روز به روز)"
@@ -352,10 +369,14 @@ export function PlanDialog({
             </div>
           </div>
 
+          {kind === "workout" && builderMode === "structured" && (
+            <WorkoutScheduleFields value={workoutSchedule} onChange={setWorkoutSchedule} />
+          )}
+
           {builderMode === "structured" ? (
             draftId ? (
               kind === "workout" ? (
-                <StructuredWorkoutBuilder assignmentId={draftId} />
+                <StructuredWorkoutBuilder key={draftId} assignmentId={draftId} schedule={workoutSchedule} />
               ) : (
                 <StructuredNutritionBuilder assignmentId={draftId} athleteId={athleteId} />
               )
@@ -406,7 +427,7 @@ export function PlanDialog({
               {savePlan.isPending && <Loader2 className="animate-spin" />}
               ثبت نهایی برنامه
             </Button>
-            {builderMode !== "structured" && (
+            {(builderMode !== "structured" || (kind === "workout" && !!draftId)) && (
               <Button
                 type="button"
                 variant="outline"
@@ -414,7 +435,7 @@ export function PlanDialog({
                 disabled={savePlan.isPending}
                 onClick={form.handleSubmit((values) => onSubmit(values, "draft"))}
               >
-                بعداً بقیه‌اش را می‌نویسم
+                {builderMode === "structured" ? "ذخیرهٔ پیش‌نویس" : "بعداً بقیه‌اش را می‌نویسم"}
               </Button>
             )}
           </div>

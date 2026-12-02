@@ -1,4 +1,5 @@
 import type { PlanInvoiceSummary } from "@/features/invoices/types/invoice-types";
+import { readWorkoutSchedule, type WorkoutSchedule, type WorkoutScheduleRow } from "../utils/workout-period";
 import { api, fullName, query, type ListResponse } from "@/lib/api/client";
 import type {
   AthleteProfile,
@@ -181,6 +182,7 @@ export interface PlanEntry {
   // builder — nutrition plans (and every workout plan written before it
   // existed) are "text", read straight from `description`.
   builderMode: "text" | "structured";
+  workoutSchedule?: WorkoutSchedule | null;
   // Set by the API when a pending invoice locks the plan: for an athlete the
   // content is withheld (description is null) and this says what is owed; for
   // the trainer the content is intact and this only flags the lock.
@@ -188,7 +190,7 @@ export interface PlanEntry {
   invoice: PlanInvoiceSummary | null;
 }
 
-interface PlanRow {
+interface PlanRow extends WorkoutScheduleRow {
   id: string;
   title: string;
   description: string | null;
@@ -207,6 +209,7 @@ function toPlanEntry(row: PlanRow): PlanEntry {
     status: row.status,
     assignedAt: row.assigned_at,
     builderMode: row.builder_mode ?? "text",
+    workoutSchedule: readWorkoutSchedule(row),
     locked: row.locked ?? false,
     invoice: row.invoice
       ? { id: row.invoice.id, number: row.invoice.number, amountToman: row.invoice.amount_toman }
@@ -253,6 +256,7 @@ export async function savePlan(
     title: string;
     description: string | null;
     status: "active" | "draft";
+    workoutSchedule?: WorkoutSchedule | null;
   }
 ): Promise<{ id: string }> {
   return api.post<{ id: string }>(`/plans/${kind}`, {
@@ -260,6 +264,11 @@ export async function savePlan(
     title: input.title,
     description: input.description,
     status: input.status,
+    ...(input.workoutSchedule && {
+      schedule_mode: input.workoutSchedule.mode,
+      starts_on: input.workoutSchedule.startsOn,
+      release_mode: input.workoutSchedule.release,
+    }),
     athlete_id: "athleteId" in target ? target.athleteId : null,
     invitation_id: "invitationId" in target ? target.invitationId : null,
   });

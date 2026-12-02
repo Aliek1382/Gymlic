@@ -11,6 +11,7 @@ use Gymlic\TrainingAdherence;
 use Gymlic\TrainingWeek;
 use Gymlic\Uuid;
 use Gymlic\Validate;
+use Gymlic\WorkoutPeriod;
 
 final class WorkoutLogController
 {
@@ -52,7 +53,7 @@ final class WorkoutLogController
         $user = Auth::requireUser();
         $pdo = Database::connection();
         $stmt = $pdo->prepare("SELECT * FROM workout_assignments WHERE athlete_id=? AND status='active'
-            AND is_template=0 ORDER BY assigned_at DESC,id DESC LIMIT 1");
+            AND is_template=0" . WorkoutPeriod::inEffectSql() . WorkoutPeriod::newestSql() . ' LIMIT 1');
         $stmt->execute([$user['id']]);
         $plan = $stmt->fetch();
         if (!$plan || InvoiceController::isLocked('workout_plan', $plan['id'])) {
@@ -62,7 +63,7 @@ final class WorkoutLogController
         $today = TrainingWeek::today();
         $stmt = $pdo->prepare('SELECT id,athlete_id,assignment_id,day_key,completed_on FROM workout_day_logs
             WHERE athlete_id=? AND assignment_id=? AND completed_on BETWEEN ? AND ?');
-        $stmt->execute([$user['id'], $plan['id'], TrainingWeek::weekStart($today), $today]);
+        $stmt->execute([$user['id'], $plan['id'], WorkoutPeriod::weekStart($plan, $today), $today]);
         $summary = TrainingAdherence::summary($pdo, [$plan], $stmt->fetchAll(), $today);
         Response::ok(['summary' => $summary[$user['id']]]);
     }
@@ -72,8 +73,9 @@ final class WorkoutLogController
         $user = Auth::requireUser();
         $data = Validate::required(Validate::body(), ['assignment_id', 'day_key', 'completed_on']);
 
-        $stmt = Database::connection()->prepare(
-            'SELECT athlete_id FROM workout_assignments WHERE id = :id'
+        $pdo = Database::connection();
+        $stmt = $pdo->prepare(
+            'SELECT * FROM workout_assignments WHERE id = :id'
         );
         $stmt->execute(['id' => $data['assignment_id']]);
         $plan = $stmt->fetch();
@@ -83,6 +85,20 @@ final class WorkoutLogController
             return;
         }
         Acl::require($plan['athlete_id'] === $user['id'], 'Only the athlete can tick off their own days.');
+        if (isset($plan['schedule_mode'])) {
+            $date = $data['completed_on'];
+            $days = TrainingAdherence::loadDays($pdo, [$plan['id']])[$plan['id']] ?? [];
+            $allowed = [];
+            if ($plan['status'] === 'active' && WorkoutPeriod::validDate($date) && $date <= TrainingWeek::today()
+                && !InvoiceController::isLocked('workout_plan', $plan['id'])) {
+                $allowed = array_filter(TrainingAdherence::sessions($plan, $days, $date),
+                    static fn (array $session): bool => $session['released']);
+            }
+            if (!in_array($data['day_key'], array_column($allowed, 'key'), true)) {
+                Response::error(422, 'workout_session_unavailable', 'ثبت این جلسه در تاریخ انتخاب‌شده در دسترس نیست.');
+                return;
+            }
+        }
 
         // The unique key makes re-ticking the same day a no-op rather than an error.
         Database::connection()->prepare(
