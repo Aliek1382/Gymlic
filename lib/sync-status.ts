@@ -5,7 +5,7 @@
 let lastSyncedAt: number | null = null;
 const listeners = new Set<() => void>();
 
-export function setLastSyncedAt(value: number): void {
+export function setLastSyncedAt(value: number | null): void {
   lastSyncedAt = value;
   listeners.forEach((listener) => listener());
 }

@@ -12,6 +12,10 @@ import { clearPersistedQueries } from "@/lib/query-persist";
 import { clearQueue, enqueue, isQueueable, type Queued } from "@/lib/offline-queue";
 import { clearViewAs, getViewAsToken } from "@/lib/view-as";
 
+import { ApiError } from "./api-error";
+
+export { ApiError } from "./api-error";
+
 const TOKEN_STORAGE_KEY = "gymlic.token";
 
 export function getApiBaseUrl(): string {
@@ -70,17 +74,6 @@ export function setToken(token: string | null): void {
     }
   } catch {
     // Nothing to do: an unwritable store just means the session won't persist.
-  }
-}
-
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly code: string
-  ) {
-    super(message);
-    this.name = "ApiError";
   }
 }
 

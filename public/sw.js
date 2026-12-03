@@ -23,6 +23,8 @@ const PAGE_CACHE = `gymlic-pages-${CACHE_VERSION}`;
 // after this long instead of leaving the app on a blank screen.
 const NETWORK_TIMEOUT_MS = 4000;
 const OFFLINE_URL = "/offline.html";
+const OFFLINE_SHELLS = self.GYMLIC_OFFLINE_SHELLS ?? [];
+let warmingShells;
 
 // Content-hashed build output and the installed app's icons. A new deploy
 // changes these URLs, so a cached entry is never stale — it is only ever
@@ -38,8 +40,7 @@ self.addEventListener("install", (event) => {
       // bypasses the HTTP cache, so a stale copy can't become the offline
       // page for this version's whole lifetime.
       await cache.add(new Request(OFFLINE_URL, { cache: "reload" }));
-      // Safe to activate immediately: no HTML is cached, so an open page can
-      // never be served a document from a previous version.
+      // Cached documents are only used when the network is unavailable.
       await self.skipWaiting();
     })()
   );
@@ -65,15 +66,59 @@ function withTrailingSlash(url) {
   if (!copy.pathname.endsWith("/") && !copy.pathname.split("/").pop().includes(".")) {
     copy.pathname += "/";
   }
-  return copy.href;
+  return copy;
+}
+
+async function warmShells() {
+  const pages = await caches.open(PAGE_CACHE);
+  const assets = await caches.open(ASSET_CACHE);
+  // The exported HTML declares the hashed chunks and styles it needs on a
+  // cold start. Cache those before making the page available offline.
+  const assetLoads = new Map();
+  const loadAsset = (path) => {
+    if (!assetLoads.has(path)) {
+      assetLoads.set(path, assets.match(path).then((cached) => cached || assets.add(path)));
+    }
+    return assetLoads.get(path);
+  };
+  const results = await Promise.allSettled(OFFLINE_SHELLS.map(async ({ route, assets: dependencies }) => {
+    await Promise.all(dependencies.map(loadAsset));
+    await pages.addAll([route, route + "index.txt"].map((path) =>
+      new Request(path, { cache: "no-cache", credentials: "omit" })
+    ));
+  }));
+  if (results.some((result) => result.status === "rejected")) warmingShells = undefined;
+}
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type !== "PREPARE_ATHLETE_OFFLINE") return;
+  warmingShells ??= warmShells().catch(() => { warmingShells = undefined; });
+  event.waitUntil(warmingShells);
+});
+
+async function findCachedShell(cache, request, url, isNavigation) {
+  const exact = await cache.match(request);
+  if (exact) return exact;
+
+  const normalized = withTrailingSlash(url);
+  const redirected = isNavigation ? await cache.match(normalized.href) : undefined;
+  if (redirected) return redirected;
+
+  // Query strings can select a plan or carry Next's RSC cache-busting key.
+  // The exported HTML and index.txt for these routes are identical for all
+  // query strings. The browser still sees the original URL.
+  const known = OFFLINE_SHELLS.some(({ route }) =>
+    isNavigation ? route === normalized.pathname : route + "index.txt" === url.pathname
+  );
+  if (!known) return undefined;
+  normalized.search = "";
+  return cache.match(normalized.href);
 }
 
 async function shellResponse(request, url) {
   const cache = await caches.open(PAGE_CACHE);
   const isNavigation = request.mode === "navigate";
-  const cached =
-    (await cache.match(request)) ??
-    (isNavigation ? await cache.match(withTrailingSlash(url)) : undefined);
+  const cached = await findCachedShell(cache, request, url, isNavigation);
 
   try {
     const network = fetch(request);
@@ -123,7 +168,8 @@ self.addEventListener("fetch", (event) => {
   // App shell: documents and the router's RSC payloads. Network-first so a
   // new deploy is picked up as soon as there is a connection; the last good
   // copy answers when there is none. Only a plain 200 is stored.
-  const isRsc = url.searchParams.has("_rsc") || request.headers.has("RSC");
+  const isRsc = url.searchParams.has("_rsc") || request.headers.has("RSC") ||
+    OFFLINE_SHELLS.some(({ route }) => route + "index.txt" === url.pathname);
   if (request.mode === "navigate" || isRsc) {
     event.respondWith(shellResponse(request, url));
     return;

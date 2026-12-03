@@ -1,14 +1,19 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 
 import { listMyPlans } from "../services/athlete-service";
 import type { PlanKind } from "../types/athlete-types";
 
-export function useMyPlans(kind: PlanKind) {
-  return useQuery({
+export function myPlansOptions(kind: PlanKind) {
+  return queryOptions({
     queryKey: ["athletes", "my-plans", kind],
     queryFn: () => listMyPlans(kind),
-    ...(kind === "workout" && { staleTime: 0, refetchOnWindowFocus: true }),
+    staleTime: kind === "workout" ? 0 : 60_000,
+    refetchOnWindowFocus: kind === "workout",
   });
+}
+
+export function useMyPlans(kind: PlanKind) {
+  return useQuery(myPlansOptions(kind));
 }

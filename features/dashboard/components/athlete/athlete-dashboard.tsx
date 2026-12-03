@@ -1,5 +1,6 @@
 "use client";
 
+import { hasQueryError, isNetworkError } from "@/lib/api/api-error";
 import { Apple, Dumbbell, PauseCircle } from "lucide-react";
 
 import { CoachMessageCard } from "@/features/messages";
@@ -30,8 +31,8 @@ export function AthleteDashboard({
     return <DashboardSkeleton />;
   }
 
-  if (dashboard.isError || !dashboard.data) {
-    return <ErrorState message="بارگذاری اطلاعات داشبورد با خطا مواجه شد." />;
+  if (hasQueryError(dashboard) || !dashboard.data) {
+    return <ErrorState message={isNetworkError(dashboard.error) ? "نسخهٔ آفلاین داشبورد هنوز آماده نیست. پس از اتصال، اطلاعات خودکار دریافت می‌شود." : "بارگذاری اطلاعات داشبورد با خطا مواجه شد."} />;
   }
 
   return (

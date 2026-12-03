@@ -1,5 +1,6 @@
 "use client";
 
+import { hasQueryError } from "@/lib/api/api-error";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
@@ -29,7 +30,7 @@ export function WorkoutReminder({ userId, planId, compact = false }: { userId: s
   const query = useQuery({ queryKey: key, queryFn: () => api.get<Settings | { available: false }>(path) });
   const client = useQueryClient();
 
-  if (query.isError) {
+  if (hasQueryError(query)) {
     return <p className="text-sm text-destructive">
       دریافت تنظیمات یادآور تمرین انجام نشد.{" "}
       <button className="underline" onClick={() => void query.refetch()}>تلاش دوباره</button>

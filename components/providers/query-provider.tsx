@@ -19,6 +19,7 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
             staleTime: 60 * 1000,
             gcTime: GC_TIME_MS,
             refetchOnWindowFocus: false,
+            refetchOnReconnect: "always",
             retry: 1,
             // Try the request even when the browser reports offline (and keep
             // the data already held if it fails) instead of pausing forever.

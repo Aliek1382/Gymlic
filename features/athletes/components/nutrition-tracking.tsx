@@ -1,5 +1,6 @@
 "use client";
 
+import { hasQueryError } from "@/lib/api/api-error";
 import { useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -109,7 +110,7 @@ export function NutritionTracking({ planId, athleteId, viewerId }: {
     refetchOnWindowFocus: true,
   });
   const data = query.data;
-  if (query.isError) return <p className="text-sm text-destructive">
+  if (hasQueryError(query)) return <p className="text-sm text-destructive">
     دریافت ثبت وعده‌ها انجام نشد. <button className="underline" onClick={() => void query.refetch()}>تلاش دوباره</button>
   </p>;
   if (query.isPending && (weeksAgo > 0 || chosenPlan)) return <p className="text-sm">در حال دریافت وعده‌ها…</p>;

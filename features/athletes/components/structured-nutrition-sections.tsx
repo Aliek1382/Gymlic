@@ -1,5 +1,6 @@
 "use client";
 
+import { hasQueryError } from "@/lib/api/api-error";
 import { formatMacro } from "@/features/foods";
 import { formatNumber, toPersianDigits } from "@/lib/persian";
 import { useNutritionPlanMeals } from "../hooks/use-nutrition-plan-meals";
@@ -88,7 +89,7 @@ export function StructuredNutritionSections({ planId }: { planId: string }) {
   if (meals.isLoading) {
     return <p className="text-sm text-muted-foreground">در حال بارگذاری برنامه...</p>;
   }
-  if (meals.isError) {
+  if (hasQueryError(meals)) {
     return <p className="text-sm text-destructive">دریافت برنامه غذایی با خطا مواجه شد.</p>;
   }
   if (list.length === 0) return null;

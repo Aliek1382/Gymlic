@@ -19,6 +19,8 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 
+import { isNetworkError } from "@/lib/api/api-error";
+import { setLastSyncedAt } from "@/lib/sync-status";
 import { isViewAsTab } from "@/lib/view-as";
 
 const DB_NAME = "gymlic-offline-data";
@@ -85,6 +87,7 @@ async function withStore<T>(
 
 /** Deletes the snapshot. Called on logout and on any session change. */
 export async function clearPersistedQueries(): Promise<void> {
+  setLastSyncedAt(null);
   if (!available()) return;
   try {
     await withStore("readwrite", (store) => store.delete(KEY));
@@ -103,12 +106,11 @@ export async function restoreQueries(queryClient: QueryClient): Promise<number |
     const snapshot = await withStore<Snapshot | undefined>("readonly", (store) =>
       store.get(KEY)
     );
-    if (!snapshot) return null;
+    if (!snapshot || readToken() !== token) return null;
 
-    if (
-      snapshot.tokenHash !== (await hashToken(token)) ||
-      Date.now() - snapshot.savedAt > SNAPSHOT_MAX_AGE_MS
-    ) {
+    const tokenHash = await hashToken(token);
+    if (readToken() !== token) return null;
+    if (snapshot.tokenHash !== tokenHash || Date.now() - snapshot.savedAt > SNAPSHOT_MAX_AGE_MS) {
       await clearPersistedQueries();
       return null;
     }
@@ -129,22 +131,33 @@ export function startPersistingQueries(
 
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  const save = async () => {
+  const save = async (token: string) => {
     try {
-      const token = readToken();
-      // No session: nothing to keep, and nothing may be written for nobody.
-      if (!token) return;
+      if (readToken() !== token) return;
+      const state = dehydrate(queryClient, {
+        shouldDehydrateQuery: (query) => query.meta?.persist !== false && (
+          query.state.status === "success" ||
+          (query.state.data !== undefined && isNetworkError(query.state.error))
+        ),
+      });
+      // Keep the last successful values even when a later refresh failed.
+      for (const query of state.queries) {
+        if (query.state.status === "error") {
+          query.state = {
+            ...query.state, status: "success", fetchStatus: "idle",
+            error: null, fetchFailureCount: 0, fetchFailureReason: null,
+          };
+        }
+      }
       const snapshot: Snapshot = {
         tokenHash: await hashToken(token),
         savedAt: Date.now(),
-        state: dehydrate(queryClient, {
-          shouldDehydrateQuery: (query) => query.state.status === "success" && query.meta?.persist !== false,
-        }),
+        state,
       };
       // The session may have ended while hashing; don't resurrect its data.
       if (readToken() !== token) return;
       await withStore("readwrite", (store) => store.put(snapshot, KEY));
-      onSaved?.(snapshot.savedAt);
+      if (readToken() === token) onSaved?.(snapshot.savedAt);
     } catch {
       // A failed save only costs the offline copy.
     }
@@ -152,8 +165,12 @@ export function startPersistingQueries(
 
   const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
     if (event.type !== "updated" || event.action.type !== "success") return;
+    // Ignore explicitly private and manually seeded data as sync signals.
+    if (event.query.meta?.persist === false || event.action.manual || !navigator.onLine) return;
+    const token = readToken();
+    if (!token) return;
     clearTimeout(timer);
-    timer = setTimeout(save, SAVE_DELAY_MS);
+    timer = setTimeout(() => void save(token), SAVE_DELAY_MS);
   });
 
   return () => {
