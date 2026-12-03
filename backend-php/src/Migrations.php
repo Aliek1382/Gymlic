@@ -386,6 +386,12 @@ final class Migrations
             'check' => [['setting', 'migration.exercise-guides-first-20']],
         ],
         [
+            'id' => 'exercise-guides-next-30',
+            'file' => 'exercise-guides-next-30-update.sql',
+            'title' => 'تصاویر آموزشی ۳۰ حرکت تکمیلی',
+            'check' => [['setting', 'migration.exercise-guides-next-30']],
+        ],
+        [
             'id' => 'workout-plan-periods', 'file' => 'workout-plan-periods-update.sql',
             'title' => 'زمان‌بندی برنامهٔ تمرینی هفتگی و چهار‌هفته‌ای',
             'check' => [

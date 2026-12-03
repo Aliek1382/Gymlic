@@ -1,10 +1,14 @@
 export const GUIDE_CACHE = "gymlic-guide-images-v1";
-export const GUIDE_CREDITS = "/exercise-guides/20-v1/credits.html";
 const MAX_IMAGE_BYTES = 256 * 1024;
 
 /** The built-in public WebP collection is small and served by the frontend. */
 export function publicGuidePath(url: string | null | undefined): string | null {
-  return url && /^\/exercise-guides\/20-v1\/[a-z0-9-]+\.webp$/.test(url) ? url : null;
+  return url && /^\/exercise-guides\/(?:20|30)-v1\/[a-z0-9-]+\.webp$/.test(url) ? url : null;
+}
+
+export function guideCreditsPath(imageUrl: string | null | undefined) {
+  const path = publicGuidePath(imageUrl);
+  return path ? path.slice(0, path.lastIndexOf("/") + 1) + "credits.html" : null;
 }
 
 export async function hasOfflineGuide(path: string) {
@@ -14,7 +18,8 @@ export async function hasOfflineGuide(path: string) {
 
 export async function saveGuideImages(paths: string[]) {
   const cache = await caches.open(GUIDE_CACHE);
-  const saved = await Promise.allSettled(paths.filter(publicGuidePath).map(async path => {
+  const eligible = paths.filter(publicGuidePath);
+  const saved = await Promise.allSettled(eligible.map(async path => {
     const request = new Request(path, { credentials: "omit", redirect: "error" });
     if (await cache.match(request)) return;
     const response = await fetch(request);
@@ -24,11 +29,14 @@ export async function saveGuideImages(paths: string[]) {
     }
     await cache.put(request, response);
   }));
-  const count = saved.filter(result => result.status === "fulfilled").length;
-  if (count && !await cache.match(GUIDE_CREDITS)) {
-    await cache.add(new Request(GUIDE_CREDITS, { credentials: "omit", redirect: "error" }));
-  }
-  return count;
+  const completed = eligible.filter((_, index) => saved[index].status === "fulfilled");
+  const credits = new Set(completed.map(guideCreditsPath));
+  await Promise.all([...credits].map(async path => {
+    if (path && !await cache.match(path)) {
+      await cache.add(new Request(path, { credentials: "omit", redirect: "error" }));
+    }
+  }));
+  return completed.length;
 }
 
 export async function removeGuideImages(paths: string[]) {
