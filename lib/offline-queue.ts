@@ -1,9 +1,9 @@
 /**
  * Offline queue for a few low-risk write requests.
  *
- * When one of the allow-listed writes below fails because the network is
- * down, it is stored in IndexedDB and replayed by lib/offline-sync.ts once
- * the browser is back online. Reads are never stored, and the queue is wiped
+ * The API client queues allow-listed writes after a network failure.
+ * Exercise edits are queued before sending so edits made before and after
+ * reconnection keep their order. Reads are never stored here. The queue is wiped
  * on logout or whenever the session token changes (see setToken in
  * lib/api/client.ts) — the same "nothing account-specific outlives the
  * account" rule public/sw.js keeps for its caches.
@@ -18,6 +18,7 @@
 
 const DB_NAME = "gymlic-offline";
 const STORE = "mutations";
+const CHANNEL = "gymlic-offline-queue";
 
 export interface QueuedMutation {
   id: string;
@@ -27,6 +28,7 @@ export interface QueuedMutation {
   token: string | null;
   createdAt: number;
   retries: number;
+  replacementKey?: string;
 }
 
 /** What a queueable write resolves to when it was stored instead of sent. */
@@ -42,11 +44,9 @@ export function isQueued(result: unknown): result is Queued {
   );
 }
 
-// The complete list of writes that may be queued. Anything not matched here
-// fails loudly when offline. Money (invoices, payments, session packages),
-// deletes, and anything needing a live confirmation are deliberately absent —
-// a late or duplicated financial request is a real risk. Every entry is
-// idempotent or close to it.
+// The writes the API client may enqueue after a network failure. Money,
+// generic DELETE requests, and operations requiring a live confirmation
+// are excluded. Exercise updates enter this store directly through their service.
 const QUEUEABLE: ReadonlyArray<{
   method: string;
   path: RegExp;
@@ -110,12 +110,11 @@ function storageAvailable(): boolean {
 
 // --- pending count, for the always-visible indicator ---
 
-let pendingCount = 0;
+let pending: readonly QueuedMutation[] = [];
 const listeners = new Set<() => void>();
 
-function setCount(next: number) {
-  if (next === pendingCount) return;
-  pendingCount = next;
+function publishPending(records: readonly QueuedMutation[]) {
+  pending = records;
   listeners.forEach((listener) => listener());
 }
 
@@ -125,16 +124,43 @@ export function subscribePendingCount(listener: () => void): () => void {
 }
 
 export function getPendingCount(): number {
-  return pendingCount;
+  return pending.length;
+}
+
+export function getPendingMutations(): readonly QueuedMutation[] {
+  return pending;
 }
 
 export async function refreshPendingCount(): Promise<void> {
   if (!storageAvailable()) return;
   try {
-    setCount(await withStore("readonly", (store) => store.count()));
+    publishPending(await withStore<QueuedMutation[]>("readonly", (store) => store.getAll()));
   } catch {
     // An unreadable store just means no indicator.
   }
+}
+
+/** Other open tabs need to show replacements and deliveries from this tab. */
+function openQueueChannel(): BroadcastChannel | undefined {
+  try {
+    return typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(CHANNEL) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function watchQueueChanges(): () => void {
+  const channel = openQueueChannel();
+  if (!channel) return () => {};
+  channel.onmessage = () => void refreshPendingCount();
+  return () => channel.close();
+}
+
+async function queueChanged() {
+  await refreshPendingCount();
+  const channel = openQueueChannel();
+  channel?.postMessage(null);
+  channel?.close();
 }
 
 // --- queue operations ---
@@ -147,7 +173,7 @@ function newId(): string {
 
 /** Returns false when the record could not be stored, so the caller can fail normally. */
 export async function enqueue(
-  mutation: Pick<QueuedMutation, "method" | "url" | "body" | "token">
+  mutation: Pick<QueuedMutation, "method" | "url" | "body" | "token" | "replacementKey">
 ): Promise<boolean> {
   if (!storageAvailable()) return false;
   const record: QueuedMutation = {
@@ -157,8 +183,25 @@ export async function enqueue(
     ...mutation,
   };
   try {
-    await withStore("readwrite", (store) => store.add(record));
-    await refreshPendingCount();
+    if (record.replacementKey) {
+      // A new ID per revision is important: completion of an older in-flight
+      // request can only remove that request, never the replacement.
+      await withStore<QueuedMutation[]>("readwrite", (store) => {
+        const request = store.getAll();
+        request.onsuccess = () => {
+          for (const previous of request.result) {
+            if (previous.token === record.token && previous.replacementKey === record.replacementKey) {
+              store.delete(previous.id);
+            }
+          }
+          store.add(record);
+        };
+        return request;
+      });
+    } else {
+      await withStore("readwrite", (store) => store.add(record));
+    }
+    await queueChanged();
     return true;
   } catch {
     return false;
@@ -166,29 +209,36 @@ export async function enqueue(
 }
 
 /** The oldest record, FIFO by creation time. */
-export async function peek(): Promise<QueuedMutation | null> {
+export async function peek(token: string, skipped: ReadonlySet<string>): Promise<QueuedMutation | null> {
   if (!storageAvailable()) return null;
   const all = await withStore<QueuedMutation[]>("readonly", (store) => store.getAll());
-  if (all.length === 0) return null;
-  return all.reduce((oldest, item) => (item.createdAt < oldest.createdAt ? item : oldest));
+  return all.reduce<QueuedMutation | null>((oldest, item) =>
+    item.token === token && !skipped.has(item.id) && (!oldest || item.createdAt < oldest.createdAt) ? item : oldest, null);
 }
 
 export async function remove(id: string): Promise<void> {
   await withStore("readwrite", (store) => store.delete(id));
-  await refreshPendingCount();
+  await queueChanged();
 }
 
 export async function update(record: QueuedMutation): Promise<void> {
-  await withStore("readwrite", (store) => store.put(record));
+  await withStore("readwrite", (store) => {
+    const existing = store.get(record.id);
+    existing.onsuccess = () => {
+      if (existing.result) store.put(record);
+    };
+    return existing;
+  });
 }
 
 /** Drops everything. Called on logout and on any session change. */
 export async function clearQueue(): Promise<void> {
+  publishPending([]);
   if (!storageAvailable()) return;
   try {
     await withStore("readwrite", (store) => store.clear());
   } catch {
     // Nothing more to do; the count below is reset regardless.
   }
-  setCount(0);
+  await queueChanged();
 }

@@ -1,32 +1,41 @@
 import { toast } from "sonner";
 
-import { getApiBaseUrl } from "@/lib/api/client";
+import { getApiBaseUrl, getToken } from "@/lib/api/client";
 import { isQueued, peek, refreshPendingCount, remove, update } from "@/lib/offline-queue";
 
 // A server error or a flaky connection is retried on the next flush; this
 // many failed attempts and the record is dropped rather than retried forever.
 const MAX_RETRIES = 5;
 
-let flushing = false;
+let lastFlush: Promise<number> = Promise.resolve(0);
+
+export function flushQueue(): Promise<number> {
+  // An edit can arrive while another pass is finishing. Serialize a new pass
+  // instead of skipping it and leaving the edit pending until the next event.
+  lastFlush = lastFlush.then(drainQueue);
+  return lastFlush;
+}
 
 /**
  * Replays the queue oldest-first with each record's own stored token.
  * Returns how many records were delivered. Stops at the first network
  * failure and leaves the rest untouched for the next `online` event.
  */
-export async function flushQueue(): Promise<number> {
-  if (flushing || typeof navigator === "undefined") return 0;
-  flushing = true;
+async function drainQueue(): Promise<number> {
+  if (typeof navigator === "undefined" || !navigator.onLine) return 0;
+  const token = getToken();
+  if (!token) return 0;
   let delivered = 0;
 
   try {
     // Two open tabs would otherwise both send the same record.
     const run = async () => {
-      for (;;) {
+      const skipped = new Set<string>();
+      while (getToken() === token && navigator.onLine) {
         // Re-read every round: a logout mid-flush empties the store and the
         // loop must see that rather than keep sending from a stale list.
-        const record = await peek();
-        if (!record) return;
+        const record = await peek(token, skipped);
+        if (!record || getToken() !== token) return;
 
         const headers: Record<string, string> = {};
         if (record.token) headers.Authorization = `Bearer ${record.token}`;
@@ -49,11 +58,17 @@ export async function flushQueue(): Promise<number> {
         } else if (response.status === 401) {
           await remove(record.id);
           toast.error("یک تغییر آفلاین شما به‌خاطر پایان نشست ارسال نشد.");
-        } else if (response.status >= 400 && response.status < 500) {
+        } else if (response.status >= 400 && response.status < 500 && !(record.replacementKey && response.status === 429)) {
           await remove(record.id);
-          toast.error("یک تغییر آفلاین شما توسط سرور پذیرفته نشد و ارسال نشد.");
+          const rejection = await response.json().catch(() => null) as { error?: { message?: string } } | null;
+          toast.error(rejection?.error?.message ?? "یک تغییر آفلاین شما توسط سرور پذیرفته نشد و ارسال نشد.");
         } else {
-          // 5xx: transient. Keep the record, stop, try again later.
+          // A transient failure for one exercise must not block other slots.
+          if (record.replacementKey) {
+            if (response.status === 429) return;
+            skipped.add(record.id);
+            continue;
+          }
           if (record.retries + 1 >= MAX_RETRIES) {
             await remove(record.id);
             toast.error("یک تغییر آفلاین شما پس از چند بار تلاش ارسال نشد.");
@@ -73,7 +88,6 @@ export async function flushQueue(): Promise<number> {
   } catch {
     // IndexedDB failure: leave the queue as it is.
   } finally {
-    flushing = false;
     await refreshPendingCount();
   }
 
