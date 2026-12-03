@@ -12,6 +12,7 @@ Gymlic is a Persian, right-to-left gym management SaaS for clubs, trainers, and 
 - If a push, pull request, or description cannot be completed because of access or technical restrictions, report what succeeded, the specific blocker, and a practical way to finish. Do not claim that a pull request exists unless verified.
 - Explain which checks ran, which were not run, and any remaining limitations. GitHub checks and tests run locally are separate results.
 - The owner performs live deployment. A merged pull request is not yet on the website.
+- Keep `docs/GYMLIC_SUMMARY.md` current whenever you change the project. Summarize the user-visible result, affected roles and paths, verification, GitHub and deployment status, and any migration or rollout steps. Provide the owner with an identical, downloadable standalone Markdown copy when handing over each change.
 
 ## Project and deployment
 
