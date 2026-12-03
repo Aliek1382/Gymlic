@@ -15,7 +15,7 @@ for (const name of [".htaccess", "serve.json"]) {
 }
 
 // Only static app shells. API URLs and account data never enter this manifest.
-const offlineRoutes = ["/", "/dashboard/", "/workout/", "/nutrition/", "/progress/"];
+const offlineRoutes = ["/", "/dashboard/", "/workout/", "/nutrition/", "/progress/", "/questionnaires/"];
 // Turbopack also lists dynamically imported chunks inside the entry chunks.
 const staticAsset = /(?:\/_next\/)?(static\/(?:chunks|media)\/[\w./-]+\.(?:js|css|woff2))\b/g;
 const references = new Map();

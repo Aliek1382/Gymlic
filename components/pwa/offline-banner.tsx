@@ -5,14 +5,7 @@ import { WifiOff } from "lucide-react";
 
 import { getLastSyncedAt, subscribeLastSyncedAt } from "@/lib/sync-status";
 
-function subscribeOnline(listener: () => void) {
-  window.addEventListener("online", listener);
-  window.addEventListener("offline", listener);
-  return () => {
-    window.removeEventListener("online", listener);
-    window.removeEventListener("offline", listener);
-  };
-}
+import { useBrowserOnline } from "@/lib/use-browser-online";
 
 const formatter = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
   dateStyle: "medium",
@@ -21,11 +14,7 @@ const formatter = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
 
 /** Tells the user the screen shows saved data, and from when. */
 export function OfflineBanner() {
-  const online = useSyncExternalStore(
-    subscribeOnline,
-    () => navigator.onLine,
-    () => true
-  );
+  const online = useBrowserOnline();
   const syncedAt = useSyncExternalStore(subscribeLastSyncedAt, getLastSyncedAt, () => null);
   if (online) return null;
 

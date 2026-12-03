@@ -1,33 +1,54 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { WEEKDAYS } from "@/features/athletes/utils/workout-plan-text";
 import { Card } from "@/components/ui/card";
-import { api } from "@/lib/api/client";
+import { api, getToken } from "@/lib/api/client";
+import { hasQueryError } from "@/lib/api/api-error";
+import { checkinDraftKey, readCheckinDraft, writeCheckinDraft, type CheckinDraft, type CheckinEffort } from "@/lib/checkin-draft";
+import { useBrowserOnline } from "@/lib/use-browser-online";
+import { isViewAsTab } from "@/lib/view-as";
+import { weeklyCheckinsOptions, type CheckinPeer } from "../services/weekly-checkin-service";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { parseIsoDate } from "@/lib/iso-date";
 import { formatPersianDate, toPersianDigits } from "@/lib/persian";
 
 const pressure = { light: "سبک", balanced: "مناسب", hard: "سنگین" } as const;
-type Effort = keyof typeof pressure;
-type Answer = { week: string; effort: Effort; note: string };
-type Peer = { id: string; name: string; enabled: boolean; answers: Answer[]; send_day: number; send_time: string; notified_this_week: boolean };
-type Overview = { available: boolean; week: string; schedule_available?: boolean; items: Peer[] };
-
-function WeeklyRow({ peer, trainer, week, scheduleAvailable, refresh }: {
-  peer: Peer; trainer: boolean; week: string; scheduleAvailable: boolean; refresh: () => Promise<void>;
+function WeeklyRow({ peer, trainer, userId, week, scheduleAvailable, refresh }: {
+  peer: CheckinPeer; trainer: boolean; userId: string; week: string; scheduleAvailable: boolean; refresh: () => Promise<void>;
 }) {
-  const [effort, setEffort] = useState<Effort | null>(null);
-  const [note, setNote] = useState("");
+  const online = useBrowserOnline();
+  const [ownerToken] = useState(getToken);
+  const localDraft = !trainer && !!ownerToken && !isViewAsTab();
+  const key = checkinDraftKey(userId, peer.id);
+  const [draft, setDraft] = useState(() => localDraft ? readCheckinDraft(key) : null);
+  const [storageFailed, setStorageFailed] = useState(false);
+  const previousDraft = draft && draft.week !== week && !peer.answers.some(answer => answer.week === draft.week) ? draft : null;
+  const effort = draft?.week === week ? draft.effort : null;
+  const note = draft?.week === week ? draft.note : "";
+
+  function changeDraft(next: CheckinDraft | null) {
+    setDraft(next);
+    if (localDraft && getToken() === ownerToken) setStorageFailed(!writeCheckinDraft(key, next));
+  }
+
   const [sendDay, setSendDay] = useState(peer.send_day);
   const [sendTime, setSendTime] = useState(peer.send_time);
   const [configuring, setConfiguring] = useState(false);
   const current = peer.answers.find(a => a.week === week);
   const base = `/questionnaires/weekly/${peer.id}`;
+  // Covers a successful send from another tab, or a response lost after the
+  // server committed. Keep a draft for a different week until the user acts.
+  useEffect(() => {
+    if (!localDraft || getToken() !== ownerToken) return;
+    const saved = readCheckinDraft(key);
+    if (saved && peer.answers.some(answer => answer.week === saved.week)) writeCheckinDraft(key, null);
+  }, [key, localDraft, ownerToken, peer.answers]);
+
   const action = useMutation({
     mutationFn: (command: "toggle" | "schedule" | "answer") => trainer
       ? api.put(base + "/settings", command === "schedule"
@@ -35,6 +56,11 @@ function WeeklyRow({ peer, trainer, week, scheduleAvailable, refresh }: {
         : { enabled: !peer.enabled })
       : api.post(base + "/answer", { week, effort, note }),
     onSuccess: async () => {
+      if (!trainer && localDraft && getToken() === ownerToken) {
+        const saved = readCheckinDraft(key);
+        if (saved?.week === week && saved.effort === effort && saved.note === note) writeCheckinDraft(key, null);
+        setDraft(null);
+      }
       await refresh();
       setConfiguring(false);
       toast.success(trainer ? "تنظیم چک‌این ذخیره شد." : "پاسخ شما برای مربی ثبت شد.");
@@ -87,19 +113,37 @@ function WeeklyRow({ peer, trainer, week, scheduleAvailable, refresh }: {
     </form>}
     {!trainer && peer.enabled && !current && <form className="space-y-3" onSubmit={e => {
       e.preventDefault();
-      if (effort) action.mutate("answer");
+      if (effort && navigator.onLine && !action.isPending) action.mutate("answer");
     }}>
-      <fieldset className="flex flex-wrap gap-4" disabled={action.isPending}>
+      {previousDraft && <div className="space-y-2 rounded-md bg-muted p-3 text-sm">
+        <p>پیش‌نویس هفتهٔ {formatPersianDate(parseIsoDate(previousDraft.week))} روی این دستگاه مانده است.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant="outline"
+            onClick={() => changeDraft({ ...previousDraft, week })}>استفاده برای این هفته</Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => changeDraft(null)}>حذف پیش‌نویس قبلی</Button>
+        </div>
+      </div>}
+      <fieldset className="space-y-3" disabled={action.isPending || !!previousDraft || isViewAsTab()}>
         <legend className="mb-2 text-sm">فشار تمرین این هفته چطور بود؟</legend>
-        {(Object.keys(pressure) as Effort[]).map(value => <label key={value} className="flex items-center gap-2">
-          <input type="radio" name={peer.id} checked={effort === value} onChange={() => setEffort(value)} />{pressure[value]}
-        </label>)}
+        <div className="flex flex-wrap gap-4">
+          {(Object.keys(pressure) as CheckinEffort[]).map(value => <label key={value} className="flex items-center gap-2">
+            <input type="radio" name={peer.id} checked={effort === value}
+              onChange={() => changeDraft({ week, effort: value, note })} />{pressure[value]}
+          </label>)}
+        </div>
+        <label className="block text-sm">برای هفتهٔ بعد چیزی هست که مربی‌ات باید بداند؟ (اختیاری)
+          <textarea value={note} onChange={event => changeDraft({ week, effort, note: event.target.value })} maxLength={1000}
+            className="mt-2 block w-full rounded-md border bg-background p-2" rows={2}/>
+        </label>
       </fieldset>
-      <label className="block text-sm">برای هفتهٔ بعد چیزی هست که مربی‌ات باید بداند؟ (اختیاری)
-        <textarea value={note} onChange={e => setNote(e.target.value)} maxLength={1000}
-          className="mt-2 block w-full rounded-md border bg-background p-2" rows={2}/>
-      </label>
-      <Button size="sm" disabled={!effort || action.isPending}>ارسال به مربی</Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" size="sm" disabled={!online || !effort || action.isPending || isViewAsTab()}>ارسال به مربی</Button>
+        {!previousDraft && draft && <Button type="button" size="sm" variant="ghost" disabled={action.isPending}
+          onClick={() => changeDraft(null)}>پاک کردن پیش‌نویس</Button>}
+      </div>
+      {storageFailed ? <p role="status" className="text-sm text-destructive">ذخیرهٔ پیش‌نویس روی این دستگاه انجام نشد.</p>
+        : draft && <p role="status" className="text-sm text-muted-foreground">پیش‌نویس روی این دستگاه ذخیره شد.</p>}
+      {!online && <p className="text-sm text-muted-foreground">بعد از اتصال، «ارسال به مربی» را بزنید.</p>}
     </form>}
     {peer.answers.length > 0 && <details>
       <summary className="cursor-pointer text-sm">پاسخ‌های هفتگی ({peer.answers.length.toLocaleString("fa-IR")})</summary>
@@ -115,9 +159,9 @@ export function WeeklyCheckins({ trainer, userId }: { trainer: boolean; userId: 
   const client = useQueryClient();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
-  const queryKey = ["weekly-checkins", userId, trainer];
-  const query = useQuery({ queryKey, queryFn: () => api.get<Overview>("/questionnaires/weekly"), staleTime: 0, refetchOnWindowFocus: true });
-  if (query.isError) return <p className="text-sm text-destructive">دریافت چک‌این هفتگی انجام نشد. <button onClick={() => void query.refetch()}>تلاش دوباره</button></p>;
+  const options = weeklyCheckinsOptions(userId, trainer);
+  const query = useQuery(options);
+  if (hasQueryError(query)) return <p className="text-sm text-destructive">دریافت چک‌این هفتگی انجام نشد. <button onClick={() => void query.refetch()}>تلاش دوباره</button></p>;
   if (!query.data?.available || !query.data.items.length) return null;
   const { week, items, schedule_available } = query.data;
   const filtered = trainer ? items.filter(peer => {
@@ -138,7 +182,7 @@ export function WeeklyCheckins({ trainer, userId }: { trainer: boolean; userId: 
       </select>
     </div>}
     {!filtered.length && <p className="text-sm text-muted-foreground">شاگردی با این فیلترها پیدا نشد.</p>}
-    {filtered.map(peer => <WeeklyRow key={peer.id + week} peer={peer} week={week} trainer={trainer} scheduleAvailable={!!schedule_available}
-      refresh={() => client.invalidateQueries({ queryKey })}/>)}
+    {filtered.map(peer => <WeeklyRow key={userId + peer.id + week} peer={peer} userId={userId} week={week} trainer={trainer} scheduleAvailable={!!schedule_available}
+      refresh={() => client.invalidateQueries({ queryKey: options.queryKey })}/>)}
   </Card>;
 }
