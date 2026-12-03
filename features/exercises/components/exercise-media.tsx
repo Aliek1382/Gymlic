@@ -58,6 +58,12 @@ export function ExerciseMediaView({ media, name }: { media: ExerciseMedia; name:
         // eslint-disable-next-line @next/next/no-img-element -- static export: no image optimizer, and GIFs must animate
         <img src={media.imageUrl} alt={name} className="mx-auto max-h-80 rounded-xl object-contain" loading="lazy" />
       )}
+      {media.imageUrl?.startsWith("/exercise-guides/20-v1/") && (
+        <a href="/exercise-guides/20-v1/credits.html" target="_blank" rel="noopener noreferrer"
+          className="inline-block text-xs text-muted-foreground underline underline-offset-2">
+          منبع و مجوز تصویر
+        </a>
+      )}
       {video?.kind === "link" && (
         <Button variant="outline" asChild>
           <a href={video.src} target="_blank" rel="noopener noreferrer">
