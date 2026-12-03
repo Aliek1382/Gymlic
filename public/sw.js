@@ -18,13 +18,14 @@
 const CACHE_VERSION = "v2";
 const ASSET_CACHE = `gymlic-assets-${CACHE_VERSION}`;
 const OFFLINE_CACHE = `gymlic-offline-${CACHE_VERSION}`;
+const GUIDE_CACHE = "gymlic-guide-images-v1";
 const PAGE_CACHE = `gymlic-pages-${CACHE_VERSION}`;
 // With a stored copy to fall back on, a hung connection is treated as offline
 // after this long instead of leaving the app on a blank screen.
 const NETWORK_TIMEOUT_MS = 4000;
 const OFFLINE_URL = "/offline.html";
 const OFFLINE_SHELLS = self.GYMLIC_OFFLINE_SHELLS ?? [];
-let warmingShells;
+const warmingShells = new Map();
 
 // Content-hashed build output and the installed app's icons. A new deploy
 // changes these URLs, so a cached entry is never stale — it is only ever
@@ -49,7 +50,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      const keep = new Set([ASSET_CACHE, OFFLINE_CACHE, PAGE_CACHE]);
+      const keep = new Set([ASSET_CACHE, OFFLINE_CACHE, PAGE_CACHE, GUIDE_CACHE]);
       const keys = await caches.keys();
       await Promise.all(
         keys
@@ -69,7 +70,7 @@ function withTrailingSlash(url) {
   return copy;
 }
 
-async function warmShells() {
+async function warmShells(audience) {
   const pages = await caches.open(PAGE_CACHE);
   const assets = await caches.open(ASSET_CACHE);
   // The exported HTML declares the hashed chunks and styles it needs on a
@@ -81,19 +82,24 @@ async function warmShells() {
     }
     return assetLoads.get(path);
   };
-  const results = await Promise.allSettled(OFFLINE_SHELLS.map(async ({ route, assets: dependencies }) => {
+  const shells = OFFLINE_SHELLS.filter(shell => shell.audience === "shared" || shell.audience === audience);
+  const results = await Promise.allSettled(shells.map(async ({ route, assets: dependencies }) => {
     await Promise.all(dependencies.map(loadAsset));
     await pages.addAll([route, route + "index.txt"].map((path) =>
       new Request(path, { cache: "no-cache", credentials: "omit" })
     ));
   }));
-  if (results.some((result) => result.status === "rejected")) warmingShells = undefined;
+  if (results.some((result) => result.status === "rejected")) warmingShells.delete(audience);
 }
 
 self.addEventListener("message", (event) => {
-  if (event.data?.type !== "PREPARE_ATHLETE_OFFLINE") return;
-  warmingShells ??= warmShells().catch(() => { warmingShells = undefined; });
-  event.waitUntil(warmingShells);
+  if (event.data?.type !== "PREPARE_OFFLINE_SHELLS") return;
+  const { audience } = event.data;
+  if (audience !== "athlete" && audience !== "trainer") return;
+  if (!warmingShells.has(audience)) {
+    warmingShells.set(audience, warmShells(audience).catch(() => { warmingShells.delete(audience); }));
+  }
+  event.waitUntil(warmingShells.get(audience));
 });
 
 async function findCachedShell(cache, request, url, isNavigation) {
@@ -150,6 +156,10 @@ async function shellResponse(request, url) {
   } catch {
     if (cached) return cached;
     if (isNavigation) {
+      if (url.pathname === "/exercise-guides/20-v1/credits.html") {
+        const credits = await caches.match(url.pathname, { cacheName: GUIDE_CACHE });
+        if (credits) return credits;
+      }
       const offline = await caches.match(OFFLINE_URL, { cacheName: OFFLINE_CACHE });
       return offline ?? Response.error();
     }
@@ -172,6 +182,12 @@ self.addEventListener("fetch", (event) => {
     OFFLINE_SHELLS.some(({ route }) => route + "index.txt" === url.pathname);
   if (request.mode === "navigate" || isRsc) {
     event.respondWith(shellResponse(request, url));
+    return;
+  }
+
+  if ((request.destination === "image" && !url.search &&
+      /^\/exercise-guides\/20-v1\/[a-z0-9-]+\.webp$/.test(url.pathname))) {
+    event.respondWith(caches.match(request, { cacheName: GUIDE_CACHE }).then(cached => cached || fetch(request)));
     return;
   }
 

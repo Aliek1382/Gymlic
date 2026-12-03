@@ -49,6 +49,7 @@ export interface ParsedExerciseRow {
   // the free-text lines.
   customTechnique?: { name: string; description: string | null } | null;
   // The exercise's how-to image / video from the library (structured plans only).
+  instruction?: string | null;
   media?: { imageUrl: string | null; videoUrl: string | null } | null;
 }
 
@@ -429,6 +430,7 @@ export function structuredDaysToSections(days: WorkoutPlanDay[]): ParsedSection[
           customTechnique: exercise.techniqueName
             ? { name: exercise.techniqueName, description: exercise.techniqueDescription }
             : null,
+          instruction: exercise.instruction,
           media:
             exercise.imageUrl || exercise.videoUrl
               ? { imageUrl: exercise.imageUrl ?? null, videoUrl: exercise.videoUrl ?? null }

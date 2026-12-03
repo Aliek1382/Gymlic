@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ExternalLink, PlayCircle } from "lucide-react";
 
+import { useBrowserOnline } from "@/lib/use-browser-online";
+import { hasOfflineGuide, publicGuidePath, GUIDE_CREDITS } from "../services/offline-guides";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -58,8 +60,8 @@ export function ExerciseMediaView({ media, name }: { media: ExerciseMedia; name:
         // eslint-disable-next-line @next/next/no-img-element -- static export: no image optimizer, and GIFs must animate
         <img src={media.imageUrl} alt={name} className="mx-auto max-h-80 rounded-xl object-contain" loading="lazy" />
       )}
-      {media.imageUrl?.startsWith("/exercise-guides/20-v1/") && (
-        <a href="/exercise-guides/20-v1/credits.html" target="_blank" rel="noopener noreferrer"
+      {publicGuidePath(media.imageUrl) && (
+        <a href={GUIDE_CREDITS} target="_blank" rel="noopener noreferrer"
           className="inline-block text-xs text-muted-foreground underline underline-offset-2">
           منبع و مجوز تصویر
         </a>
@@ -76,6 +78,31 @@ export function ExerciseMediaView({ media, name }: { media: ExerciseMedia; name:
   );
 }
 
+function AvailableGuide({ media, name }: { media: ExerciseMedia; name: string }) {
+  const online = useBrowserOnline();
+  const path = publicGuidePath(media.imageUrl);
+  const [savedPath, setSavedPath] = useState<string | null>(null);
+  useEffect(() => {
+    if (online || !path) return;
+    let active = true;
+    void hasOfflineGuide(path).then(saved => { if (active && saved) setSavedPath(path); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [path, online]);
+
+  if (online) return <ExerciseMediaView media={media} name={name} />;
+  return <div className="space-y-2">
+    {savedPath && savedPath === path
+      ? <>
+        {/* eslint-disable-next-line @next/next/no-img-element -- same-origin saved WebP */}
+        <img src={savedPath} alt={name} className="mx-auto max-h-80 rounded-xl object-contain" />
+        <p className="text-xs text-muted-foreground">Workout Guide، اثر Bryl Lim و مشارکت‌کنندگان · CC BY-SA 4.0</p>
+        <a href={GUIDE_CREDITS} target="_blank" rel="noopener noreferrer" className="text-xs underline">منبع و مجوز تصویر</a>
+      </>
+      : media.imageUrl && <p className="text-sm text-muted-foreground">تصویر این حرکت برای آفلاین ذخیره نشده است.</p>}
+    {media.videoUrl && <p className="text-sm text-muted-foreground">پخش ویدئو به اینترنت نیاز دارد.</p>}
+  </div>;
+}
+
 /** A small "how to do it" button next to an exercise's name; nothing when it has no media. */
 export function ExerciseMediaButton({
   name,
@@ -87,7 +114,7 @@ export function ExerciseMediaButton({
   description?: string | null;
 }) {
   const [open, setOpen] = useState(false);
-  if (!media || !hasExerciseMedia(media)) return null;
+  if (!description?.trim() && !hasExerciseMedia(media)) return null;
 
   return (
     <>
@@ -104,9 +131,9 @@ export function ExerciseMediaButton({
         <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{name}</DialogTitle>
-            {description && <DialogDescription className="whitespace-pre-line">{description}</DialogDescription>}
+            <DialogDescription className="whitespace-pre-line">{description?.trim() || "راهنمای اجرای حرکت"}</DialogDescription>
           </DialogHeader>
-          {open && <ExerciseMediaView media={{ imageUrl: media.imageUrl ?? null, videoUrl: media.videoUrl ?? null }} name={name} />}
+          {open && hasExerciseMedia(media) && <AvailableGuide media={{ imageUrl: media?.imageUrl ?? null, videoUrl: media?.videoUrl ?? null }} name={name} />}
         </DialogContent>
       </Dialog>
     </>

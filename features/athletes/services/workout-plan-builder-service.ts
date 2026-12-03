@@ -17,6 +17,7 @@ interface ExerciseRow {
   exercise_name: string;
   exercise_name_en: string | null;
   muscle_group: string;
+  exercise_instruction?: string | null;
   image_url?: string | null;
   video_url?: string | null;
 }
@@ -46,6 +47,7 @@ function toExercise(row: ExerciseRow): WorkoutPlanExerciseEntry {
     techniqueName: row.technique_name,
     techniqueDescription: row.technique_description,
     sortOrder: row.sort_order,
+    instruction: row.exercise_instruction ?? null,
     imageUrl: row.image_url ?? null,
     videoUrl: row.video_url ?? null,
   };

@@ -15,7 +15,16 @@ for (const name of [".htaccess", "serve.json"]) {
 }
 
 // Only static app shells. API URLs and account data never enter this manifest.
-const offlineRoutes = ["/", "/dashboard/", "/workout/", "/nutrition/", "/progress/", "/questionnaires/"];
+const offlineRoutes = [
+  ["/", "shared"],
+  ["/dashboard/", "shared"],
+  ["/workout/", "athlete"],
+  ["/nutrition/", "athlete"],
+  ["/progress/", "athlete"],
+  ["/questionnaires/", "athlete"],
+  ["/athletes/", "trainer"],
+  ["/athletes/offline/", "trainer"],
+];
 // Turbopack also lists dynamically imported chunks inside the entry chunks.
 const staticAsset = /(?:\/_next\/)?(static\/(?:chunks|media)\/[\w./-]+\.(?:js|css|woff2))\b/g;
 const references = new Map();
@@ -27,7 +36,7 @@ function assetsIn(file) {
   return references.get(file);
 }
 
-const shells = offlineRoutes.map((route) => {
+const shells = offlineRoutes.map(([route, audience]) => {
   const assets = new Set();
   const collect = (asset) => {
     if (assets.has(asset) || !existsSync(`out${asset}`)) return;
@@ -36,7 +45,7 @@ const shells = offlineRoutes.map((route) => {
   };
   assetsIn(`out${route}index.html`).forEach(collect);
   assetsIn(`out${route}index.txt`).forEach(collect);
-  return { route, assets: [...assets] };
+  return { route, audience, assets: [...assets] };
 });
 const worker = readFileSync("public/sw.js", "utf8");
 writeFileSync("out/sw.js", `self.GYMLIC_OFFLINE_SHELLS = ${JSON.stringify(shells)};\n${worker}`);
