@@ -380,6 +380,12 @@ final class Migrations
             'check' => [['table', 'exercise_history_links']],
         ],
         [
+            'id' => 'exercise-guides-first-20',
+            'file' => 'exercise-guides-first-20-update.sql',
+            'title' => 'تصاویر آموزشی ۲۰ حرکت پایه',
+            'check' => [['setting', 'migration.exercise-guides-first-20']],
+        ],
+        [
             'id' => 'workout-plan-periods', 'file' => 'workout-plan-periods-update.sql',
             'title' => 'زمان‌بندی برنامهٔ تمرینی هفتگی و چهار‌هفته‌ای',
             'check' => [
@@ -542,6 +548,7 @@ final class Migrations
                 'preset' => self::presetExists($pdo, $check[1], $check[2]),
                 'described' => self::presetExists($pdo, $check[1], $check[2], true),
                 'row'    => self::rowExists($pdo, $check[1], $check[2]),
+                'setting' => self::rowExists($pdo, 'app_settings', $check[1], 'setting_key'),
                 default  => false,
             };
             if (!$ok) {
@@ -569,12 +576,12 @@ final class Migrations
         return $stmt->fetch() !== false;
     }
 
-    private static function rowExists(PDO $pdo, string $table, string $id): bool
+    private static function rowExists(PDO $pdo, string $table, string $id, string $column = "id"): bool
     {
         if (!self::tableExists($pdo, $table)) {
             return false;
         }
-        $stmt = $pdo->prepare("SELECT 1 FROM {$table} WHERE id = :id LIMIT 1");
+        $stmt = $pdo->prepare("SELECT 1 FROM {$table} WHERE {$column} = :id LIMIT 1");
         $stmt->execute(['id' => $id]);
         return $stmt->fetch() !== false;
     }
