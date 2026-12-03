@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { myPlansOptions } from "@/features/athletes/hooks/use-my-plans";
 import { nutritionPlanMealsKey } from "@/features/athletes/hooks/use-nutrition-plan-meals";
 import { workoutPlanDaysKey } from "@/features/athletes/hooks/use-workout-plan-days";
+import { exerciseLogsOptions } from "@/features/athletes/services/exercise-log-service";
 import { listNutritionPlanMeals } from "@/features/athletes/services/nutrition-plan-builder-service";
 import { listWorkoutPlanDays } from "@/features/athletes/services/workout-plan-builder-service";
 import type { PlanKind } from "@/features/athletes/types/athlete-types";
@@ -57,7 +58,7 @@ export function AthleteOfflinePreparation({ athleteId }: { athleteId: string }) 
         }
       }
 
-      const requests = [preparePlan("workout")];
+      const requests = [preparePlan("workout"), client.prefetchQuery(exerciseLogsOptions(athleteId))];
       if (nutrition) requests.push(preparePlan("nutrition"));
       if (progress) requests.push(client.prefetchQuery({
         queryKey: ["progress", "measurements", athleteId],

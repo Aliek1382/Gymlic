@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { getToken } from "@/lib/api/client";
-import { refreshPendingCount } from "@/lib/offline-queue";
+import { getPendingCount, refreshPendingCount, watchQueueChanges } from "@/lib/offline-queue";
 import { flushQueue } from "@/lib/offline-sync";
 import { isViewAsTab } from "@/lib/view-as";
 
@@ -18,16 +18,28 @@ export function OfflineSync() {
   useEffect(() => {
     const flush = async () => {
       // No session, nothing to deliver; the queue is cleared at logout anyway.
-      if (!getToken() || isViewAsTab()) return;
+      const token = getToken();
+      if (!token || isViewAsTab()) return;
       const delivered = await flushQueue();
-      if (delivered > 0) void queryClient.invalidateQueries();
+      if (delivered > 0 && getToken() === token) void queryClient.invalidateQueries();
     };
 
     void refreshPendingCount().then(() => {
       if (navigator.onLine) void flush();
     });
+    const stopWatching = watchQueueChanges();
+    const retryPending = () => {
+      if (navigator.onLine && getPendingCount() > 0) void flush();
+    };
     window.addEventListener("online", flush);
-    return () => window.removeEventListener("online", flush);
+    window.addEventListener("focus", retryPending);
+    const interval = window.setInterval(retryPending, 30_000);
+    return () => {
+      stopWatching();
+      window.clearInterval(interval);
+      window.removeEventListener("online", flush);
+      window.removeEventListener("focus", retryPending);
+    };
   }, [queryClient]);
 
   return null;
