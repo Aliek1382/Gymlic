@@ -19,6 +19,8 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 
+import { workoutToday } from "@/features/athletes/utils/workout-period";
+import { isMessageQuery, limitOfflineMessages } from "@/features/messages/services/offline-messages";
 import { isNetworkError } from "@/lib/api/api-error";
 import { setLastSyncedAt } from "@/lib/sync-status";
 import { isViewAsTab } from "@/lib/view-as";
@@ -116,8 +118,22 @@ export async function changeSessionOfflineValue<T>(key: string, change: (value: 
 }
 
 function sharedOfflineQuery(key: readonly unknown[]): boolean {
-  return (key[0] === "auth" && key[1] === "context") ||
+  return isMessageQuery(key) || (key[0] === "auth" && key[1] === "context") ||
     (key[0] === "site-settings" && key[1] === "public");
+}
+
+type OfflineAccount = {
+  accountType?: string;
+  activeMembership?: { clubId: string; clubStatus: string; role: string } | null;
+};
+
+function canPersistQuery(account: OfflineAccount | undefined, key: readonly unknown[]): boolean {
+  if (key[0] === "club-classes") {
+    const member = account?.activeMembership;
+    return account?.accountType === "club" && !!member && member.clubStatus === "active" &&
+      (member.role === "owner" || member.role === "reception") && member.clubId === key[1] && key[2] === workoutToday();
+  }
+  return account?.accountType !== "trainer" || sharedOfflineQuery(key);
 }
 
 /** Deletes the snapshot. Called on logout and on any session change. */
@@ -152,22 +168,20 @@ export async function restoreQueries(queryClient: QueryClient): Promise<number |
 
     const auth = snapshot.state.queries.find(({ queryKey }) =>
       queryKey[0] === "auth" && queryKey[1] === "context"
-    )?.state.data as { accountType?: string } | undefined;
-    if (auth?.accountType === "trainer") {
-      const allowed = snapshot.state.queries.filter(({ queryKey }) => sharedOfflineQuery(queryKey));
-      if (allowed.length !== snapshot.state.queries.length) {
-        snapshot.state.queries = allowed;
-        await withStore<Snapshot | undefined>("readwrite", store => {
-          const request = store.get(KEY);
-          request.onsuccess = () => {
-            const current = request.result;
-            if (readToken() === token && current?.tokenHash === tokenHash && current.savedAt === snapshot.savedAt) {
-              store.put(snapshot, KEY);
-            }
-          };
-          return request;
-        });
-      }
+    )?.state.data as OfflineAccount | undefined;
+    const previous = snapshot.state.queries;
+    snapshot.state.queries = limitOfflineMessages(previous.filter(({ queryKey }) => canPersistQuery(auth, queryKey)));
+    if (snapshot.state.queries.length !== previous.length || previous.some(query => isMessageQuery(query.queryKey))) {
+      await withStore<Snapshot | undefined>("readwrite", store => {
+        const request = store.get(KEY);
+        request.onsuccess = () => {
+          const current = request.result;
+          if (readToken() === token && current?.tokenHash === tokenHash && current.savedAt === snapshot.savedAt) {
+            store.put(snapshot, KEY);
+          }
+        };
+        return request;
+      });
     }
     if (readToken() !== token) return null;
     hydrate(queryClient, snapshot.state);
@@ -189,11 +203,11 @@ export function startPersistingQueries(
   const save = async (token: string) => {
     try {
       if (readToken() !== token) return;
-      const auth = queryClient.getQueryData<{ accountType?: string }>(["auth", "context"]);
+      const auth = queryClient.getQueryData<OfflineAccount>(["auth", "context"]);
       if (!auth) return;
       const state = dehydrate(queryClient, {
         shouldDehydrateQuery: (query) => query.meta?.persist !== false &&
-          (auth.accountType !== "trainer" || sharedOfflineQuery(query.queryKey)) && (
+          canPersistQuery(auth, query.queryKey) && (
           query.state.status === "success" ||
           (query.state.data !== undefined && isNetworkError(query.state.error))
         ),
@@ -207,6 +221,7 @@ export function startPersistingQueries(
           };
         }
       }
+      state.queries = limitOfflineMessages(state.queries);
       const snapshot: Snapshot = {
         tokenHash: await hashToken(token),
         savedAt: Date.now(),
@@ -225,8 +240,8 @@ export function startPersistingQueries(
     if (event.type !== "updated" || event.action.type !== "success") return;
     // Ignore explicitly private and manually seeded data as sync signals.
     if (event.query.meta?.persist === false || event.action.manual || !navigator.onLine) return;
-    const auth = queryClient.getQueryData<{ accountType?: string }>(["auth", "context"]);
-    if (auth?.accountType === "trainer" && !sharedOfflineQuery(event.query.queryKey)) return;
+    const auth = queryClient.getQueryData<OfflineAccount>(["auth", "context"]);
+    if (!canPersistQuery(auth, event.query.queryKey)) return;
     const token = readToken();
     if (!token) return;
     clearTimeout(timer);

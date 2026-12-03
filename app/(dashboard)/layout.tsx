@@ -6,6 +6,7 @@ import { Clock, Construction, ShieldAlert } from "lucide-react";
 
 import { CoachOfflinePreparation } from "@/components/pwa/coach-offline-preparation";
 import { AthleteOfflinePreparation } from "@/components/pwa/athlete-offline-preparation";
+import { InboxClassesOfflinePreparation } from "@/components/pwa/inbox-classes-offline-preparation";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { RouteLoading } from "@/components/layout/route-loading";
 import { ROLE_LABEL } from "@/components/layout/sidebar-nav";
@@ -146,6 +147,11 @@ export default function DashboardLayout({
     >
       {context.accountType === "athlete" && <AthleteOfflinePreparation athleteId={context.userId} />}
       {context.accountType === "trainer" && <CoachOfflinePreparation />}
+      {(context.accountType === "athlete" || context.accountType === "trainer") && <InboxClassesOfflinePreparation />}
+      {context.accountType === "club" && context.activeMembership &&
+        (context.activeMembership.role === "owner" || context.activeMembership.role === "reception") && (
+          <InboxClassesOfflinePreparation clubId={context.activeMembership.clubId} />
+        )}
       {children}
     </DashboardShell>
   );

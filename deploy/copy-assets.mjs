@@ -18,6 +18,8 @@ for (const name of [".htaccess", "serve.json"]) {
 const offlineRoutes = [
   ["/", "shared"],
   ["/dashboard/", "shared"],
+  ["/messages/", "chat"],
+  ["/classes/", "club"],
   ["/workout/", "athlete"],
   ["/nutrition/", "athlete"],
   ["/progress/", "athlete"],

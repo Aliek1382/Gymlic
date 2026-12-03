@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useState } from "react";
 import { Apple, Archive, ArchiveRestore, ArrowRight, Dumbbell, FileText, MessageCircle } from "lucide-react";
 
@@ -8,6 +8,10 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatRelativeTime, toPersianDigits } from "@/lib/persian";
+import { useBrowserOnline } from "@/lib/use-browser-online";
+import { getToken } from "@/lib/api/client";
+import { hasQueryError, isNetworkError } from "@/lib/api/api-error";
+import { getPendingMutations, subscribePendingCount, type QueuedMutation } from "@/lib/offline-queue";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/features/dashboard/components/shared/empty-state";
 import { ErrorState } from "@/features/dashboard/components/shared/error-state";
@@ -17,13 +21,15 @@ import { useSendMessage } from "../hooks/use-send-message";
 import { MessageComposer } from "./message-composer";
 import type { ConversationMessage, MessageThread } from "../types/message-types";
 
+const emptyQueue: readonly QueuedMutation[] = [];
+
 const PLAN_ICON = { workout: Dumbbell, nutrition: Apple } as const;
 
 const ROLE_LABEL = { trainer: "مربی شما", athlete: "ورزشکار" } as const;
 
-function MessageContent({ message }: { message: ConversationMessage }) {
+function MessageContent({ message, online }: { message: ConversationMessage; online: boolean }) {
   const [zoomed, setZoomed] = useState(false);
-  const url = message.mediaUrl;
+  const url = online ? message.mediaUrl : null;
 
   return (
     <>
@@ -66,6 +72,7 @@ function MessageContent({ message }: { message: ConversationMessage }) {
           <span className="truncate">{message.mediaName ?? "دانلود فایل"}</span>
         </a>
       )}
+      {!online && message.type !== "text" && <p className="text-xs">پیوست · دریافت با اینترنت</p>}
       {message.body && <p className="whitespace-pre-line break-words">{message.body}</p>}
     </>
   );
@@ -80,6 +87,7 @@ export function ConversationView({
   currentUserId: string;
   onBack?: () => void;
 }) {
+  const online = useBrowserOnline();
   const conversation = useConversation(thread.counterpartId);
   const sendMessage = useSendMessage(thread.counterpartId);
   const archive = useArchiveConversation();
@@ -87,13 +95,24 @@ export function ConversationView({
 
   const messages = conversation.data?.messages ?? [];
   const plans = conversation.data?.plans ?? [];
+  const blocked = hasQueryError(conversation) && !isNetworkError(conversation.error);
+  const queue = useSyncExternalStore(subscribePendingCount, getPendingMutations, () => emptyQueue);
+  const token = getToken();
+  const pending = queue.flatMap(record => {
+    const body = record.body as { recipient_id?: string; type?: string; body?: string; client_id?: string } | null;
+    return token && record.token === token && record.url === "/messages" && record.method === "POST" &&
+      body?.recipient_id === thread.counterpartId && body.type === "text" && body.body &&
+      !messages.some(message => message.id === body.client_id)
+      ? [{ id: record.id, text: body.body, createdAt: record.createdAt }]
+      : [];
+  }).sort((a, b) => a.createdAt - b.createdAt);
 
   // Land on the newest message, the way a chat does — including after a
   // reply arrives over Realtime while the thread is open.
   useEffect(() => {
     const container = scrollRef.current;
     if (container) container.scrollTop = container.scrollHeight;
-  }, [messages.length]);
+  }, [messages.length, pending.length]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -128,7 +147,7 @@ export function ConversationView({
           variant="ghost"
           size="sm"
           className="mr-auto shrink-0 gap-1.5 text-xs"
-          disabled={archive.isPending}
+          disabled={!online || archive.isPending}
           onClick={() =>
             archive.mutate({ counterpartId: thread.counterpartId, archived: !thread.isArchived })
           }
@@ -138,20 +157,21 @@ export function ConversationView({
         </Button>
       </div>
 
+      {!online && <p className="border-b px-4 py-2 text-xs text-muted-foreground">نسخهٔ ذخیره‌شدهٔ گفتگو</p>}
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-        {conversation.isLoading ? (
+        {online && conversation.isLoading ? (
           <div className="space-y-3">
             <Skeleton className="h-14 w-2/3 rounded-xl" />
             <Skeleton className="h-14 w-1/2 rounded-xl" />
             <Skeleton className="h-14 w-3/5 rounded-xl" />
           </div>
-        ) : conversation.isError ? (
+        ) : blocked ? (
           <ErrorState message="بارگذاری گفتگو با خطا مواجه شد." />
-        ) : messages.length === 0 ? (
+        ) : messages.length === 0 && pending.length === 0 ? (
           <EmptyState
             icon={MessageCircle}
-            title="هنوز پیامی رد و بدل نشده است."
-            description="اولین پیام را شما بنویسید. اگر درباره یکی از برنامه‌هاست، می‌توانید آن را هم انتخاب کنید."
+            title={online ? "هنوز پیامی رد و بدل نشده است." : "پیام ذخیره‌شده‌ای برای این گفتگو وجود ندارد."}
+            description={online ? "اولین پیام را شما بنویسید. اگر درباره یکی از برنامه‌هاست، می‌توانید آن را هم انتخاب کنید." : "با اتصال، پیام‌های تازه دریافت می‌شوند."}
           />
         ) : (
           <ul className="space-y-3">
@@ -199,17 +219,23 @@ export function ConversationView({
                         <span className="font-medium">{message.authorName}</span>
                         <span>{formatRelativeTime(new Date(message.createdAt))}</span>
                       </div>
-                      <MessageContent message={message} />
+                      <MessageContent message={message} online={online} />
                     </div>
                   </div>
                 </li>
               );
             })}
+            {pending.map(entry => <li key={entry.id} className="flex justify-end">
+              <div className="max-w-[85%] space-y-1 rounded-xl border border-primary/30 bg-muted px-3 py-2 text-sm">
+                <p className="whitespace-pre-line break-words">{entry.text}</p>
+                <p role="status" className="text-xs text-muted-foreground">در انتظار ارسال</p>
+              </div>
+            </li>)}
           </ul>
         )}
       </div>
 
-      {conversation.isLoading ? null : conversation.data?.readOnly ? (
+      {(online && conversation.isLoading) || blocked ? null : conversation.data?.readOnly ? (
         <p className="border-t border-border px-4 py-3 text-center text-xs text-muted-foreground">
           این گفت‌وگو به‌خاطر پایان اشتراک مربی فعلاً فقط‌خواندنی است؛ با تمدید اشتراک دوباره باز می‌شود.
         </p>

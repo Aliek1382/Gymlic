@@ -23,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useBrowserOnline } from "@/lib/use-browser-online";
 import { getErrorMessage } from "@/lib/get-error-message";
 import type { PlanKind } from "@/features/athletes/types/athlete-types";
 import { uploadMessageMedia, type OutgoingMessage } from "../services/message-service";
@@ -76,6 +77,7 @@ export function MessageComposer({
     plan?: { kind: PlanKind; id: string } | null;
   }) => Promise<void>;
 }) {
+  const online = useBrowserOnline();
   const [draft, setDraft] = useState("");
   const [selectedKey, setSelectedKey] = useState<string>(NO_PLAN);
   const [uploading, setUploading] = useState(false);
@@ -284,7 +286,7 @@ export function MessageComposer({
         </div>
       ) : (
       <div className="flex items-end gap-2">
-        {galleryAccept && (
+        {online && galleryAccept && (
           <Button
             type="button"
             size="icon"
@@ -298,7 +300,7 @@ export function MessageComposer({
             <ImagePlus />
           </Button>
         )}
-        {allowed.file && (
+        {online && allowed.file && (
           <Button
             type="button"
             size="icon"
@@ -310,7 +312,7 @@ export function MessageComposer({
             <Paperclip />
           </Button>
         )}
-        {allowed.voice && (
+        {online && allowed.voice && (
           <Button
             type="button"
             size="icon"

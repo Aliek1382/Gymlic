@@ -399,6 +399,11 @@ final class Migrations
             'title' => 'اطلاعات پروفایل و ثبت‌نام باشگاه',
             'check' => [['column', 'clubs', 'profile_details'], ['column', 'clubs', 'terms_accepted_at']],
         ],
+        [
+            'id' => 'club-class-attendance', 'file' => 'club-class-attendance-update.sql',
+            'title' => 'کلاس‌های باشگاه و حضور و غیاب',
+            'check' => [['table', 'club_class_sessions'], ['table', 'club_class_participants'], ['column', 'class_attendance_logs', 'class_session_id']],
+        ],
     ];
 
     /**
