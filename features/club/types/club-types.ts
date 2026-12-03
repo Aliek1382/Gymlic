@@ -8,13 +8,6 @@ export interface ClubProfile {
   memberCapacity: number | null;
 }
 
-export interface ClubProfileInput {
-  name: string;
-  address: string | null;
-  phone: string | null;
-  workingHours: string | null;
-}
-
 /** A plan the club itself defines and sells — not a platform-wide tier. */
 export interface MembershipPlan {
   id: string;

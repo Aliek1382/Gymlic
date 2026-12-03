@@ -81,7 +81,7 @@ export function CreateClubPage() {
       title="ساخت باشگاه"
       description="اطلاعات اولیه باشگاه خود را وارد کنید."
     >
-      <CreateClubForm skippable={skippable} />
+      <CreateClubForm skippable={skippable} managerName={[context.firstName, context.lastName].filter(Boolean).join(" ")} managerPhone={context.phone} />
     </AuthShell>
   );
 }

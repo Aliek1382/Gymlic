@@ -7,7 +7,6 @@ export * from "./hooks/use-club-profile";
 export * from "./hooks/use-delete-membership-plan";
 export * from "./hooks/use-membership-plans";
 export * from "./hooks/use-save-membership-plan";
-export * from "./hooks/use-update-club-profile";
 export * from "./hooks/use-upload-club-logo";
 
 export * from "./services/club-service";

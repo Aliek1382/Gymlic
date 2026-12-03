@@ -48,6 +48,7 @@ import {
 } from "@/features/site-settings";
 import { ErrorState } from "@/features/dashboard/components/shared/error-state";
 import type { AccountType } from "@/types/database.types";
+import { CLUB_FIELDS } from "@/features/club/components/club-profile-fields";
 import { SettingsStorageNotice } from "./settings-storage-notice";
 
 const ROLES: AccountType[] = ["club", "trainer", "athlete"];
@@ -92,6 +93,7 @@ export function AdminSiteSettingsPage() {
             <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
               <MaintenanceCard initial={data.settings.maintenance} locked={!data.storageReady} />
               <SignupCard initial={data.settings.signup} locked={!data.storageReady} />
+              {data.settings.club_registration && <ClubRegistrationCard initial={data.settings.club_registration} locked={!data.storageReady} />}
               <AnnouncementCard initial={data.settings.announcement} locked={!data.storageReady} />
               <SupportCard initial={data.settings.support} locked={!data.storageReady} />
             </div>
@@ -162,6 +164,33 @@ function useDraft<K extends AdminSettingKey>(key: K, initial: AdminValues[K]) {
     save,
     isSaving: update.isPending,
   };
+}
+
+function ClubRegistrationCard({ initial, locked }: { initial: AdminValues["club_registration"]; locked: boolean }) {
+  const { draft, patch, save, isSaving } = useDraft("club_registration", initial);
+  return <SettingsCard icon={UserPlus} title="فیلدهای ثبت‌نام باشگاه"
+    description="ضروری‌بودن فیلدها برای ساخت باشگاه جدید اعمال می‌شود. نام باشگاه همیشه ضروری است."
+    onSave={() => save()} isSaving={isSaving} locked={locked || !draft.ready}>
+    {!draft.ready && <p className="text-sm text-muted-foreground">به‌روزرسانی «اطلاعات پروفایل و ثبت‌نام باشگاه» را اجرا کنید.</p>}
+    <div className="grid gap-3 sm:grid-cols-2">
+      {CLUB_FIELDS.filter(([field]) => field !== "name").map(([field, label]) => {
+        const id = `required-${field}`;
+        return <div key={field} className="flex items-center gap-2">
+          <Switch id={id} disabled={locked || !draft.ready} checked={draft.required.includes(field)}
+            onCheckedChange={(checked) => patch({ required: checked ? [...draft.required, field] : draft.required.filter((key) => key !== field) })} />
+          <Label htmlFor={id}>{label}</Label>
+        </div>;
+      })}
+    </div>
+    <div className="flex items-center gap-2">
+      <Switch id="require-club-terms" disabled={locked || !draft.ready}
+        checked={draft.require_terms} onCheckedChange={(require_terms) => patch({ require_terms })} />
+      <Label htmlFor="require-club-terms">پذیرش قوانین و حریم خصوصی</Label>
+    </div>
+    {!draft.legal_pages_available && <p className="text-xs text-muted-foreground">
+      پذیرش پس از انتشار هر دو صفحهٔ «قوانین» و «حریم خصوصی» با نامک‌های terms و privacy نمایش داده می‌شود.
+    </p>}
+  </SettingsCard>;
 }
 
 function SettingsCard({

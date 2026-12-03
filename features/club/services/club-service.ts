@@ -1,7 +1,6 @@
 import { api, type ListResponse } from "@/lib/api/client";
 import type {
   ClubProfile,
-  ClubProfileInput,
   MembershipPlan,
   MembershipPlanInput,
 } from "../types/club-types";
@@ -37,18 +36,6 @@ export async function getClubProfile(clubId: string): Promise<ClubProfile> {
     workingHours: row.working_hours,
     memberCapacity: row.member_capacity,
   };
-}
-
-export async function updateClubProfile(
-  clubId: string,
-  input: ClubProfileInput
-): Promise<void> {
-  await api.patch(`/clubs/${clubId}`, {
-    name: input.name,
-    address: input.address,
-    phone: input.phone,
-    working_hours: input.workingHours,
-  });
 }
 
 /**

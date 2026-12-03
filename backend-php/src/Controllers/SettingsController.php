@@ -26,6 +26,7 @@ final class SettingsController
     private const KEY_PERMISSION = [
         'maintenance'   => 'settings',
         'signup'        => 'settings',
+        'club_registration' => 'settings',
         'announcement'  => 'settings',
         'support'       => 'settings',
         'features'      => 'settings',

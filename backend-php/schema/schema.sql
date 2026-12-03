@@ -52,6 +52,8 @@ CREATE TABLE clubs (
   address         VARCHAR(500) NULL,
   phone           VARCHAR(32) NULL,
   working_hours   VARCHAR(500) NULL,
+  profile_details JSON NULL,
+  terms_accepted_at DATETIME NULL,
   created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   KEY idx_clubs_owner (owner_id),
