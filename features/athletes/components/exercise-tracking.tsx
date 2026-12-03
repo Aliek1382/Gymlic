@@ -1,5 +1,6 @@
 "use client";
 
+import { hasQueryError } from "@/lib/api/api-error";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -39,7 +40,7 @@ export function ExerciseHistory({ athleteId }: { athleteId: string }) {
   const [count, setCount] = useState(10);
   const [filter, setFilter] = useState("");
   const [linking, setLinking] = useState<LegacyExercise | null>(null);
-  if (logs.isError) return <p>دریافت سابقهٔ حرکات ناموفق بود.</p>;
+  if (hasQueryError(logs)) return <p>دریافت سابقهٔ حرکات ناموفق بود.</p>;
   if (!logs.data?.available) return null;
   const items = logs.data.items;
   const filtered = filter ? items.filter(log => exerciseIdentity(log) === filter) : items;

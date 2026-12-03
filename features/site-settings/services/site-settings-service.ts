@@ -1,3 +1,4 @@
+import { isNetworkError } from "@/lib/api/api-error";
 import { api } from "@/lib/api/client";
 import type { AccountType } from "@/types/database.types";
 import type { FeatureKey } from "../constants";
@@ -145,7 +146,8 @@ export async function getPublicSettings(): Promise<SiteSettings> {
   try {
     const data = await api.get<Partial<SiteSettings>>("/settings/public");
     return withDefaults(data);
-  } catch {
+  } catch (error) {
+    if (isNetworkError(error)) throw error;
     return DEFAULT_SITE_SETTINGS;
   }
 }

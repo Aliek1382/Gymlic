@@ -1,5 +1,6 @@
 "use client";
 
+import { hasQueryError } from "@/lib/api/api-error";
 import { Suspense, useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { Check, Circle } from "lucide-react";
@@ -351,7 +352,7 @@ function WorkoutPlanSections({
     return <p className="text-sm text-muted-foreground">در حال بارگذاری برنامه...</p>;
   }
   // Without this a failed request looked like an empty plan: a blank card.
-  if (builderMode === "structured" && structuredDays.isError) {
+  if (builderMode === "structured" && hasQueryError(structuredDays)) {
     return (
       <p className="text-sm text-destructive">
         دریافت برنامه تمرینی با خطا مواجه شد. صفحه را دوباره بارگذاری کنید.
@@ -424,7 +425,7 @@ function WorkoutPlanSections({
         </p>
       )}
 
-      {ticksEnabled && weeklyWorkout.isError && <p className="text-sm text-destructive">دریافت وضعیت جلسات ممکن نشد. <button className="underline" onClick={() => void weeklyWorkout.refetch()}>تلاش دوباره</button></p>}
+      {ticksEnabled && hasQueryError(weeklyWorkout) && <p className="text-sm text-destructive">دریافت وضعیت جلسات ممکن نشد. <button className="underline" onClick={() => void weeklyWorkout.refetch()}>تلاش دوباره</button></p>}
       {showsRest && (
         <p className="rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
           امروز {today} است و در این برنامه تمرینی برای امروز ثبت نشده — روز استراحت.

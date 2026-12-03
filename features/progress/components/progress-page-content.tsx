@@ -1,5 +1,6 @@
 "use client";
 
+import { hasQueryError, isNetworkError } from "@/lib/api/api-error";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProfile } from "@/features/authentication";
@@ -42,11 +43,11 @@ export function ProgressPageContent({ athleteId, openMeasurementFromReminder }: 
     );
   }
 
-  if (measurements.isError || !measurements.data) {
+  if (hasQueryError(measurements) || !measurements.data) {
     return (
       <Card className="border-destructive/30 py-5">
         <p className="px-6 text-sm text-destructive">
-          دریافت اندازه‌گیری‌ها با خطا مواجه شد. صفحه را دوباره بارگذاری کنید.
+          {isNetworkError(measurements.error) ? "اندازه‌گیری‌ها روی این دستگاه ذخیره نشده‌اند. پس از اتصال، اطلاعات خودکار دریافت می‌شود." : "دریافت اندازه‌گیری‌ها با خطا مواجه شد. صفحه را دوباره بارگذاری کنید."}
         </p>
       </Card>
     );

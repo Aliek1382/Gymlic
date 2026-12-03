@@ -1,5 +1,6 @@
 "use client";
 
+import { hasQueryError } from "@/lib/api/api-error";
 import { useEffect, useState } from "react";
 import { CalendarDays, Flame } from "lucide-react";
 
@@ -74,7 +75,7 @@ export function TrainingCalendar({ athleteId }: { athleteId: string }) {
     return <Skeleton className="h-72 w-full rounded-2xl" />;
   }
 
-  if (history.isError) {
+  if (hasQueryError(history)) {
     return (
       <Card className="border-destructive/30 py-5">
         <p className="px-6 text-sm text-destructive">

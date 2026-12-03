@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { hasQueryError, isNetworkError } from "@/lib/api/api-error";
 import { formatPersianDate } from "@/lib/persian";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { cn } from "@/lib/utils";
@@ -81,7 +82,17 @@ export function MyPlanList({
     );
   }
 
-  if (!plans.data || plans.data.length === 0) {
+  if (hasQueryError(plans) || !plans.data) {
+    return (
+      <Card className="p-4 text-sm text-muted-foreground">
+        {isNetworkError(plans.error)
+          ? "این برنامه‌ها روی دستگاه ذخیره نشده‌اند. پس از اتصال، خودکار دریافت می‌شوند."
+          : "دریافت برنامه‌ها با خطا مواجه شد."}
+      </Card>
+    );
+  }
+
+  if (plans.data.length === 0) {
     return (
       <Card className="py-5">
         <EmptyState

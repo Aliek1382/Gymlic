@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Clock, Construction, ShieldAlert } from "lucide-react";
 
+import { AthleteOfflinePreparation } from "@/components/pwa/athlete-offline-preparation";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { RouteLoading } from "@/components/layout/route-loading";
 import { ROLE_LABEL } from "@/components/layout/sidebar-nav";
@@ -142,6 +143,7 @@ export default function DashboardLayout({
       avatarUrl={context.avatarUrl}
       userId={context.userId}
     >
+      {context.accountType === "athlete" && <AthleteOfflinePreparation athleteId={context.userId} />}
       {children}
     </DashboardShell>
   );
