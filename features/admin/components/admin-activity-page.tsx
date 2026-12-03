@@ -79,6 +79,7 @@ const ADMIN_ACTIONS = [
   "content_saved",
   "content_deleted",
   "managed_record_updated",
+  "club_profile_updated",
   "exercise_media_changed",
   // Plans and limits (PlanAccountsController, trainer billing).
   "plan_activate",
@@ -99,6 +100,7 @@ const ADMIN_ACTIONS = [
 
 const ACTION_LABEL: Record<string, string> = {
   ...PLAN_ACTION_LABEL,
+  club_profile_updated: "ویرایش پروفایل باشگاه",
   managed_record_updated: "اصلاح دادهٔ ورزشکار یا عضویت",
   subscription_activated: "فعال‌سازی اشتراک باشگاه",
   payment_request_rejected: "رد درخواست پرداخت",

@@ -8,7 +8,7 @@ export function useCreateClub() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (name: string) => createClub(name),
+    mutationFn: createClub,
     // The new membership is what the route gates read to decide the owner is
     // past onboarding.
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["auth"] }),

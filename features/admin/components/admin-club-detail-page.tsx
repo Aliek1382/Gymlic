@@ -32,6 +32,7 @@ import { SubscriptionStatusBadge } from "./subscription-status-badge";
 import { NotFoundNotice } from "@/components/not-found-notice";
 import { RouteLoading } from "@/components/layout/route-loading";
 import { ClubStatusToggle } from "./club-status-toggle";
+import { ClubDetailsEditor } from "@/features/club/components/club-details-editor";
 import { AdminRecordsDialog } from "./admin-records-dialog";
 import type { ClubStatus, PaymentRequestStatus } from "@/types/database.types";
 
@@ -136,6 +137,12 @@ export function AdminClubDetailPage() {
           )}
         </div>
       </div>
+      <details className="rounded-xl border bg-card p-4">
+        <summary className="cursor-pointer font-semibold">پروفایل باشگاه</summary>
+        <div className="mt-4">
+          <ClubDetailsEditor clubId={club.id} admin editable={can("users.manage")} />
+        </div>
+      </details>
       {editingMembers && can("clubs.memberships") && (
         <AdminRecordsDialog scope="clubs" id={club.id} name={club.name} onClose={() => {
           setEditingMembers(false);

@@ -388,6 +388,11 @@ final class Migrations
                 ['column', 'workout_assignments', 'release_mode'],
             ],
         ],
+        [
+            'id' => 'club-registration-profile', 'file' => 'club-registration-profile-update.sql',
+            'title' => 'اطلاعات پروفایل و ثبت‌نام باشگاه',
+            'check' => [['column', 'clubs', 'profile_details'], ['column', 'clubs', 'terms_accepted_at']],
+        ],
     ];
 
     /**

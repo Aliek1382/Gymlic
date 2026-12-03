@@ -4,8 +4,11 @@ declare(strict_types=1);
 namespace Gymlic\Controllers;
 
 use Gymlic\Acl;
+use Gymlic\AdminAccess;
 use Gymlic\Auth;
 use Gymlic\Cast;
+use Gymlic\ClubProfileFields;
+use Gymlic\Settings;
 use Gymlic\Database;
 use Gymlic\Limits;
 use Gymlic\Response;
@@ -26,7 +29,27 @@ final class ClubController
             return;
         }
 
-        $data = Validate::required(Validate::body(), ['name']);
+        if ($user['account_type'] === null && !Settings::get('signup')['roles']['club'] && (int) $user['is_platform_admin'] !== 1) {
+            Response::error(403, 'role_closed', 'ثبت‌نام باشگاه در حال حاضر بسته است.');
+            return;
+        }
+
+        $data = Validate::body();
+        $policy = Settings::get('club_registration');
+        $fields = ClubProfileFields::extract($data);
+        if ($policy['ready']) {
+            $fields['manager_name'] ??= trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? ''));
+            $phone = $user['phone'] ?? '';
+            if (preg_match('/^\+?[0-9]{8,15}$/D', $phone)) $fields['manager_phone'] ??= $phone;
+        }
+        $required = ['name', ...($policy['ready'] ? $policy['required'] : [])];
+        $missing = array_values(array_filter($required, static fn (string $key): bool => empty($fields[$key])));
+        $accepted = $policy['legal_pages_available'] && ($data['accept_terms'] ?? false) === true;
+        if ($policy['legal_pages_available'] && $policy['require_terms'] && !$accepted) $missing[] = 'accept_terms';
+        if ($missing !== []) {
+            Response::json(422, ['error' => ['code' => 'club_fields_required', 'message' => 'فیلدهای ضروری ثبت‌نام باشگاه را تکمیل کنید.', 'fields' => $missing]]);
+            return;
+        }
         $pdo = Database::connection();
         $pdo->beginTransaction();
 
@@ -34,13 +57,15 @@ final class ClubController
             // Open at once, on the free club plan (Limits::freeClubPlan): no
             // admin approval, like a trainer's sign-up.
             $clubId = Uuid::v4();
-            $pdo->prepare(
-                'INSERT INTO clubs (id, name, owner_id, status) VALUES (:id, :name, :owner_id, "active")'
-            )->execute([
-                'id'       => $clubId,
-                'name'     => (string) $data['name'],
-                'owner_id' => $user['id'],
-            ]);
+            $values = ['id' => $clubId, 'owner_id' => $user['id'], 'status' => 'active']
+                + array_intersect_key($fields, ['name' => true] + ClubProfileFields::BASIC);
+            if ($policy['ready']) {
+                $values['profile_details'] = json_encode(array_intersect_key($fields, ClubProfileFields::EXTRA), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+                $values['terms_accepted_at'] = $accepted ? date('Y-m-d H:i:s') : null;
+            }
+            $columns = implode(', ', array_keys($values));
+            $bind = implode(', ', array_fill(0, count($values), '?'));
+            $pdo->prepare("INSERT INTO clubs ({$columns}) VALUES ({$bind})")->execute(array_values($values));
 
             $pdo->prepare(
                 'INSERT INTO memberships (id, club_id, user_id, role, status)
@@ -109,26 +134,89 @@ final class ClubController
         $user = Auth::requireUser();
         Acl::require(Acl::managesClub($user['id'], $params['id']));
 
-        $data = Validate::body();
-        $fields = [];
-        $bind = ['id' => $params['id']];
+        self::saveProfile($params['id'], owner: $user['id']);
+    }
 
-        foreach (['name', 'address', 'phone', 'working_hours'] as $key) {
-            if (array_key_exists($key, $data)) {
-                $fields[] = "{$key} = :{$key}";
-                $bind[$key] = Validate::nullableString($data[$key] === null ? null : (string) $data[$key]);
-            }
-        }
+    public static function adminProfile(array $params): void
+    {
+        $admin = Auth::requireAdmin('users.view');
+        header('Cache-Control: private, no-store');
+        self::profileResponse($params['id'], AdminAccess::can($admin, 'users.manage'));
+    }
 
-        if ($fields === []) {
-            Response::error(400, 'no_fields', 'Nothing to update.');
+    public static function ownerProfile(array $params): void
+    {
+        $user = Auth::requireUser();
+        Acl::require(Acl::managesClub($user['id'], $params['id']));
+        header('Cache-Control: private, no-store');
+        self::profileResponse($params['id'], false, $user['id']);
+    }
+
+    private static function profileResponse(string $id, bool $private, ?string $owner = null): void
+    {
+        $stmt = Database::connection()->prepare('SELECT * FROM clubs WHERE id=?');
+        $stmt->execute([$id]);
+        $club = $stmt->fetch();
+        if (!$club) {
+            Response::error(404, 'not_found', 'باشگاه پیدا نشد.');
             return;
         }
+        $private = $private || $owner === $club['owner_id'];
+        Response::ok([
+            'ready' => ClubProfileFields::ready() && $private,
+            'values' => array_intersect_key($club, ['name' => true] + ClubProfileFields::BASIC) + ($private ? ClubProfileFields::details($club) : []),
+            'terms_accepted_at' => $private ? ($club['terms_accepted_at'] ?? null) : null,
+        ]);
+    }
 
-        Database::connection()
-            ->prepare('UPDATE clubs SET ' . implode(', ', $fields) . ' WHERE id = :id')
-            ->execute($bind);
+    public static function adminUpdateProfile(array $params): void
+    {
+        $admin = Auth::requireAdmin('users.manage');
+        self::saveProfile($params['id'], $admin['id']);
+    }
 
+    private static function saveProfile(string $id, ?string $admin = null, ?string $owner = null): void
+    {
+        $fields = ClubProfileFields::extract(Validate::body());
+        $extra = array_intersect_key($fields, ClubProfileFields::EXTRA);
+        $values = array_diff_key($fields, ClubProfileFields::EXTRA);
+        if ($extra && !ClubProfileFields::ready()) {
+            Response::error(503, 'migration_required', 'به‌روزرسانی پروفایل باشگاه را اجرا کنید.');
+            return;
+        }
+        if (!$fields) {
+            Response::error(400, 'no_fields', 'فیلدی برای ذخیره ارسال نشده است.');
+            return;
+        }
+        $pdo = Database::connection();
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare('SELECT * FROM clubs WHERE id=? FOR UPDATE');
+            $stmt->execute([$id]);
+            $club = $stmt->fetch();
+            if (!$club) {
+                $pdo->rollBack();
+                Response::error(404, 'not_found', 'باشگاه پیدا نشد.');
+                return;
+            }
+            if ($extra && $admin === null && $club['owner_id'] !== $owner) {
+                $pdo->rollBack();
+                Response::error(403, 'forbidden', 'ویرایش اطلاعات تکمیلی در دسترس صاحب حساب باشگاه است.');
+                return;
+            }
+            if ($extra) {
+                $values['profile_details'] = json_encode($extra + ClubProfileFields::details($club), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+            }
+            $set = implode(', ', array_map(static fn (string $key): string => "{$key}=?", array_keys($values)));
+            $pdo->prepare("UPDATE clubs SET {$set} WHERE id=?")->execute([...array_values($values), $id]);
+            if ($admin !== null) {
+                AdminController::logActivity($pdo, $id, $admin, $club['owner_id'], 'club_profile_updated', ['fields' => array_keys($fields)]);
+            }
+            $pdo->commit();
+        } catch (Throwable $error) {
+            $pdo->rollBack();
+            throw $error;
+        }
         Response::ok(['ok' => true]);
     }
 

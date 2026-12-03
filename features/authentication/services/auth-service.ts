@@ -115,8 +115,8 @@ export async function chooseRole(role: AccountType) {
   await api.post("/auth/choose-role", { account_type: role });
 }
 
-export async function createClub(name: string) {
-  const data = await api.post<{ club_id: string }>("/clubs", { name });
+export async function createClub(values: Record<string, string | boolean | null | undefined>) {
+  const data = await api.post<{ club_id: string }>("/clubs", values);
   return data.club_id;
 }
 

@@ -72,7 +72,15 @@ export type TiersSettings = Record<TierKey, TierConfig> & {
   free_limits: { max_athletes: number | null; max_members: number | null };
 };
 
+export interface ClubRegistrationSettings {
+  ready: boolean;
+  legal_pages_available: boolean;
+  require_terms: boolean;
+  required: string[];
+}
+
 export interface SiteSettings {
+  club_registration: ClubRegistrationSettings;
   maintenance: MaintenanceSettings;
   signup: SignupSettings;
   announcement: AnnouncementSettings;
@@ -89,6 +97,7 @@ const ALL_ROLES: RoleSwitches = { club: true, trainer: true, athlete: true };
 
 /** What the site does with nothing configured — and what it falls back to. */
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
+  club_registration: { ready: false, legal_pages_available: false, require_terms: true, required: [] },
   maintenance: { enabled: false, message: "" },
   signup: { open: true, roles: ALL_ROLES },
   announcement: { enabled: false, message: "", tone: "info", roles: ALL_ROLES },

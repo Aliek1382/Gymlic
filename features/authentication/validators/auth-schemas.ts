@@ -42,11 +42,6 @@ export const roleSchema = z.object({
 
 export type RoleFormValues = z.infer<typeof roleSchema>;
 
-export const createClubSchema = z.object({
-  name: z.string().trim().min(2, "نام باشگاه باید حداقل ۲ حرف باشد."),
-});
-
-export type CreateClubFormValues = z.infer<typeof createClubSchema>;
 
 export const invitationSchema = z.object({
   code: z.string().trim().min(4, "کد دعوت معتبر نیست."),

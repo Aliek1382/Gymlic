@@ -19,11 +19,11 @@ final class Settings
     public const ROLES = ['club', 'trainer', 'athlete'];
 
     public const KEYS = [
-        'maintenance', 'signup', 'announcement', 'support', 'features', 'points_levels', 'limits', 'sms', 'mail', 'telegram', 'security', 'billing', 'templates', 'branding', 'reports', 'tiers',
+        'maintenance', 'signup', 'announcement', 'support', 'features', 'points_levels', 'limits', 'sms', 'mail', 'telegram', 'security', 'billing', 'templates', 'branding', 'reports', 'tiers', 'club_registration',
     ];
 
     /** The groups any visitor may read; everything else is admin-only. */
-    public const PUBLIC_KEYS = ['maintenance', 'signup', 'announcement', 'support', 'features', 'limits', 'branding', 'tiers'];
+    public const PUBLIC_KEYS = ['maintenance', 'signup', 'announcement', 'support', 'features', 'limits', 'branding', 'tiers', 'club_registration'];
 
     /**
      * Fields that are credentials: never sent back to the browser (the admin
@@ -140,6 +140,7 @@ final class Settings
                 'enabled' => self::bool($v['enabled'] ?? null, false),
                 'message' => self::text($v['message'] ?? null, 1000),
             ],
+            'club_registration' => ClubProfileFields::policy($v),
             'signup' => [
                 'open'  => self::bool($v['open'] ?? null, true),
                 'roles' => self::roles($v['roles'] ?? null, self::ROLES),
