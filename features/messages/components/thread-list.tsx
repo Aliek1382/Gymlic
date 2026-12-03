@@ -30,7 +30,7 @@ export function ThreadList({
   selectedId: string | null;
   onSelect: (counterpartId: string) => void;
   // Archives a conversation, or brings it back when it is already archived.
-  onToggleArchive: (thread: MessageThread) => void;
+  onToggleArchive?: (thread: MessageThread) => void;
   emptyTitle: string;
   emptyDescription: string;
 }) {
@@ -128,7 +128,8 @@ export function ThreadList({
               </button>
               <button
                 type="button"
-                onClick={() => onToggleArchive(thread)}
+                disabled={!onToggleArchive}
+                onClick={() => onToggleArchive?.(thread)}
                 title={thread.isArchived ? "خروج از آرشیو" : "آرشیو"}
                 aria-label={thread.isArchived ? "خروج از آرشیو" : "آرشیو"}
                 className="absolute bottom-2 left-3 flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-foreground"

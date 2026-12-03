@@ -5,6 +5,8 @@ import { MessageCircle } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
 import { toPersianDigits } from "@/lib/persian";
+import { useBrowserOnline } from "@/lib/use-browser-online";
+import { hasQueryError, isNetworkError } from "@/lib/api/api-error";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/features/dashboard/components/shared/empty-state";
 import { ErrorState } from "@/features/dashboard/components/shared/error-state";
@@ -43,6 +45,7 @@ export function MessageInbox({
   role: Extract<AccountType, "athlete" | "trainer">;
   initialCounterpartId?: string | null;
 }) {
+  const online = useBrowserOnline();
   const threads = useMessageThreads();
   const markRead = useMarkConversationRead();
   const archive = useArchiveConversation();
@@ -89,15 +92,21 @@ export function MessageInbox({
   // thread is open is marked read too, without the effect re-firing for one
   // that already was.
   useEffect(() => {
-    if (!selected || selected.unreadCount === 0) return;
+    if (!online || !selected || selected.unreadCount === 0) return;
     const key = `${selected.counterpartId}:${selected.lastMessageAt}`;
     if (markedKey.current === key) return;
     markedKey.current = key;
     markRead.mutate(selected.counterpartId);
-  }, [selected, markRead]);
+  }, [selected, markRead, online]);
 
-  if (threads.isError) {
-    return <ErrorState message="بارگذاری گفتگوها با خطا مواجه شد." />;
+  if (!online && !threads.data) {
+    return <ErrorState message="گفتگوها روی این دستگاه ذخیره نشده‌اند. برای دریافت آن‌ها به اینترنت وصل شوید." />;
+  }
+
+  if (hasQueryError(threads)) {
+    return <ErrorState message={isNetworkError(threads.error)
+      ? "گفتگوها روی این دستگاه ذخیره نشده‌اند. برای دریافت آن‌ها به اینترنت وصل شوید."
+      : "بارگذاری گفتگوها با خطا مواجه شد."} />;
   }
 
   if (!threads.isLoading && items.length === 0) {
@@ -154,9 +163,9 @@ export function MessageInbox({
           isLoading={threads.isLoading}
           selectedId={selectedId}
           onSelect={setSelectedId}
-          onToggleArchive={(thread) =>
+          onToggleArchive={online ? (thread) =>
             archive.mutate({ counterpartId: thread.counterpartId, archived: !thread.isArchived })
-          }
+            : undefined}
           emptyTitle={tab === "archived" ? "آرشیو خالی است." : COPY[role].emptyTitle}
           emptyDescription={
             tab === "archived"

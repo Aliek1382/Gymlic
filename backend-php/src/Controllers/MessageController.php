@@ -338,7 +338,13 @@ final class MessageController
             Limits::requirePlanVisible(self::planOr404($planKind, $planId), $user['id']);
         }
 
-        self::insertMessage($user, $recipientId, $type, $body, $mediaUrl, $mediaName, $planKind, $planId);
+        $clientId = $data['client_id'] ?? null;
+        if ($clientId !== null && ($type !== 'text' || !is_string($clientId)
+            || !preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D', $clientId))) {
+            Response::error(422, 'invalid_message_id', 'شناسهٔ پیام معتبر نیست.');
+            return;
+        }
+        self::insertMessage($user, $recipientId, $type, $body, $mediaUrl, $mediaName, $planKind, $planId, $clientId);
     }
 
     /** Shared by the direct composer and the per-plan thread. */
@@ -350,7 +356,8 @@ final class MessageController
         ?string $mediaUrl,
         ?string $mediaName,
         ?string $planKind,
-        ?string $planId
+        ?string $planId,
+        ?string $clientId = null
     ): void {
         $body = trim($rawBody);
         if (($type === 'text' && $body === '') || mb_strlen($body) > self::maxBody()) {
@@ -359,22 +366,37 @@ final class MessageController
         }
 
         $pdo = Database::connection();
-        $id = Uuid::v4();
+        $id = $clientId ?? Uuid::v4();
 
-        $pdo->prepare(
-            'INSERT INTO messages (id, sender_id, recipient_id, body, type, media_url, media_name, plan_kind, plan_id)
-             VALUES (:id, :sender_id, :recipient_id, :body, :type, :media_url, :media_name, :plan_kind, :plan_id)'
-        )->execute([
-            'id'           => $id,
-            'sender_id'    => $user['id'],
-            'recipient_id' => $recipientId,
-            'body'         => $body === '' ? null : $body,
-            'type'         => $type,
-            'media_url'    => $mediaUrl,
-            'media_name'   => $mediaName,
-            'plan_kind'    => $planKind,
-            'plan_id'      => $planId,
-        ]);
+        try {
+            $pdo->prepare(
+                'INSERT INTO messages (id, sender_id, recipient_id, body, type, media_url, media_name, plan_kind, plan_id)
+                 VALUES (:id, :sender_id, :recipient_id, :body, :type, :media_url, :media_name, :plan_kind, :plan_id)'
+            )->execute([
+                'id'           => $id,
+                'sender_id'    => $user['id'],
+                'recipient_id' => $recipientId,
+                'body'         => $body === '' ? null : $body,
+                'type'         => $type,
+                'media_url'    => $mediaUrl,
+                'media_name'   => $mediaName,
+                'plan_kind'    => $planKind,
+                'plan_id'      => $planId,
+            ]);
+
+        } catch (\PDOException $error) {
+            if ($clientId === null || ($error->errorInfo[1] ?? null) !== 1062) throw $error;
+            $existing = $pdo->prepare('SELECT 1 FROM messages
+                WHERE id=? AND sender_id=? AND recipient_id=? AND BINARY body=? AND type=?
+                  AND plan_kind <=> ? AND plan_id <=> ?');
+            $existing->execute([$id,$user['id'],$recipientId,$body,$type,$planKind,$planId]);
+            if (!$existing->fetchColumn()) {
+                Response::error(409, 'message_id_conflict', 'این شناسه به پیام دیگری تعلق دارد.');
+                return;
+            }
+            Response::ok(['id' => $id]);
+            return;
+        }
 
         // notify_message (0036).
         Templates::notify(

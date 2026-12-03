@@ -54,6 +54,7 @@ use Gymlic\Controllers\ClubController;
 use Gymlic\Controllers\ContentLibraryController;
 use Gymlic\Controllers\LibraryController;
 use Gymlic\Controllers\MemberController;
+use Gymlic\Controllers\ClubClassController;
 use Gymlic\Controllers\MemberPaymentController;
 use Gymlic\Controllers\MessageController;
 use Gymlic\Controllers\TicketController;
@@ -172,6 +173,11 @@ $router->post('/clubs/{id}/membership-plans', fn (array $p) => ClubController::c
 $router->patch('/membership-plans/{id}', fn (array $p) => ClubController::updateMembershipPlan($p));
 $router->delete('/membership-plans/{id}', fn (array $p) => ClubController::deleteMembershipPlan($p));
 
+$router->get('/clubs/{id}/classes', fn (array $p) => ClubClassController::today($p));
+$router->get('/clubs/{id}/class-member-options', fn (array $p) => ClubClassController::members($p));
+$router->post('/clubs/{id}/classes', fn (array $p) => ClubClassController::create($p));
+$router->post('/clubs/{id}/classes/{session}/cancel', fn (array $p) => ClubClassController::cancel($p));
+$router->put('/clubs/{id}/classes/{session}/attendance/{member}', fn (array $p) => ClubClassController::attendance($p));
 $router->get('/clubs/{id}/members', fn (array $p) => MemberController::listMembers($p));
 $router->get('/clubs/{id}/members/{membershipId}/profile', fn (array $p) => MemberController::memberProfile($p));
 $router->get('/clubs/{id}/member-invites', fn (array $p) => MemberController::listInvites($p));

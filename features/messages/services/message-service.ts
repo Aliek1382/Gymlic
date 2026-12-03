@@ -119,6 +119,7 @@ export async function sendMessage(
   return api.queueable.post("/messages", {
     recipient_id: recipientId,
     type: message.type,
+    client_id: message.type === "text" ? crypto.randomUUID?.() : undefined,
     body: message.type === "text" ? message.body : null,
     media_url: message.type === "text" ? null : message.mediaUrl,
     media_name: message.type === "text" ? null : message.mediaName,

@@ -82,7 +82,7 @@ async function warmShells(audience) {
     }
     return assetLoads.get(path);
   };
-  const shells = OFFLINE_SHELLS.filter(shell => shell.audience === "shared" || shell.audience === audience);
+  const shells = OFFLINE_SHELLS.filter(shell => shell.audience === "shared" || shell.audience === audience || (shell.audience === "chat" && audience !== "club"));
   const results = await Promise.allSettled(shells.map(async ({ route, assets: dependencies }) => {
     await Promise.all(dependencies.map(loadAsset));
     await pages.addAll([route, route + "index.txt"].map((path) =>
@@ -95,7 +95,7 @@ async function warmShells(audience) {
 self.addEventListener("message", (event) => {
   if (event.data?.type !== "PREPARE_OFFLINE_SHELLS") return;
   const { audience } = event.data;
-  if (audience !== "athlete" && audience !== "trainer") return;
+  if (audience !== "athlete" && audience !== "trainer" && audience !== "club") return;
   if (!warmingShells.has(audience)) {
     warmingShells.set(audience, warmShells(audience).catch(() => { warmingShells.delete(audience); }));
   }
