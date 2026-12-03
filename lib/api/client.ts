@@ -8,6 +8,7 @@
  * of the same host, where cross-site cookies are unreliable.
  */
 
+import { clearCheckinDrafts } from "@/lib/checkin-draft";
 import { clearPersistedQueries } from "@/lib/query-persist";
 import { clearQueue, enqueue, isQueueable, type Queued } from "@/lib/offline-queue";
 import { clearViewAs, getViewAsToken } from "@/lib/view-as";
@@ -63,6 +64,7 @@ export function setToken(token: string | null): void {
   // both go: the next person on this browser must neither see them nor cause
   // a queued write to be sent.
   if (token !== getToken()) {
+    clearCheckinDrafts();
     void clearQueue();
     void clearPersistedQueries();
   }
@@ -148,6 +150,21 @@ async function request<T>(
   }
 
   return payload as T;
+}
+
+/** Queue editable PUTs even while connected, so an older retry cannot undo a new edit. */
+export async function putLatest(path: string, body: unknown, replacementKey: string) {
+  const token = getToken();
+  if (!token || getViewAsToken()) {
+    throw new ApiError("برای ثبت تغییر، با حساب خود وارد شوید.", 403, "read_only_session");
+  }
+  if (typeof indexedDB === "undefined" && navigator.onLine) {
+    await request("PUT", path, { body });
+    return { queued: false };
+  }
+  const stored = await enqueue({ method: "PUT", url: path, body, token, replacementKey });
+  if (!stored) throw new Error("ذخیرهٔ تغییر روی دستگاه انجام نشد. دوباره تلاش کنید.");
+  return { queued: true };
 }
 
 export const api = {

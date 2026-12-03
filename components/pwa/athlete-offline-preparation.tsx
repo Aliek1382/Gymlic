@@ -7,6 +7,8 @@ import { myPlansOptions } from "@/features/athletes/hooks/use-my-plans";
 import { nutritionPlanMealsKey } from "@/features/athletes/hooks/use-nutrition-plan-meals";
 import { workoutPlanDaysKey } from "@/features/athletes/hooks/use-workout-plan-days";
 import { exerciseLogsOptions } from "@/features/athletes/services/exercise-log-service";
+import { nutritionTrackingOptions } from "@/features/athletes/services/nutrition-tracking-service";
+import { weeklyCheckinsOptions } from "@/features/questionnaires/services/weekly-checkin-service";
 import { listNutritionPlanMeals } from "@/features/athletes/services/nutrition-plan-builder-service";
 import { listWorkoutPlanDays } from "@/features/athletes/services/workout-plan-builder-service";
 import type { PlanKind } from "@/features/athletes/types/athlete-types";
@@ -21,6 +23,7 @@ export function AthleteOfflinePreparation({ athleteId }: { athleteId: string }) 
   const isEnabled = useFeatureCheck();
   const nutrition = isEnabled("nutrition");
   const progress = isEnabled("progress");
+  const questionnaires = isEnabled("questionnaires");
 
   useEffect(() => {
     if (isViewAsTab()) return;
@@ -44,7 +47,11 @@ export function AthleteOfflinePreparation({ athleteId }: { athleteId: string }) 
         const plan = plans.find((entry) =>
           entry.status === "active" && workoutIsInEffect(entry.workoutSchedule, workoutToday())
         );
-        if (!plan || plan.locked || plan.builderMode !== "structured") return;
+        if (!plan || plan.locked) return;
+        if (kind === "nutrition") {
+          void client.prefetchQuery(nutritionTrackingOptions(`/plans/nutrition/${plan.id}/tracking`, athleteId));
+        }
+        if (plan.builderMode !== "structured") return;
         if (kind === "workout") {
           await client.prefetchQuery({
             queryKey: workoutPlanDaysKey(plan.id),
@@ -60,6 +67,7 @@ export function AthleteOfflinePreparation({ athleteId }: { athleteId: string }) 
 
       const requests = [preparePlan("workout"), client.prefetchQuery(exerciseLogsOptions(athleteId))];
       if (nutrition) requests.push(preparePlan("nutrition"));
+      if (questionnaires) requests.push(client.prefetchQuery(weeklyCheckinsOptions(athleteId, false)));
       if (progress) requests.push(client.prefetchQuery({
         queryKey: ["progress", "measurements", athleteId],
         queryFn: () => listMeasurements(athleteId),
@@ -76,7 +84,7 @@ export function AthleteOfflinePreparation({ athleteId }: { athleteId: string }) 
       navigator.serviceWorker?.removeEventListener("controllerchange", prepareShells);
       window.removeEventListener("online", prepare);
     };
-  }, [athleteId, client, nutrition, progress]);
+  }, [athleteId, client, nutrition, progress, questionnaires]);
 
   return null;
 }

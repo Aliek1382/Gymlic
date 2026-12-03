@@ -1,8 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 
-import { api, ApiError, getToken } from "@/lib/api/client";
-import { enqueue } from "@/lib/offline-queue";
-import { isViewAsTab } from "@/lib/view-as";
+import { api, putLatest } from "@/lib/api/client";
 
 export type ActualSet = { kg: number; reps: number };
 
@@ -41,23 +39,10 @@ export function exerciseLogKey(planId: string, day: string, slot: string) {
 }
 
 /** Store both online and offline edits in the same order for each slot. */
-export async function saveExerciseLog(planId: string, input: ExerciseLogInput) {
-  const token = getToken();
-  if (!token || isViewAsTab()) {
-    throw new ApiError("برای ثبت حرکت، با حساب ورزشکار وارد شوید.", 403, "read_only_session");
-  }
-  const url = `/workout-assignments/${planId}/exercise-log`;
-  if (typeof indexedDB === "undefined" && navigator.onLine) {
-    await api.put(url, input);
-    return { queued: false };
-  }
-  const stored = await enqueue({
-    method: "PUT",
-    url,
-    body: input,
-    token,
-    replacementKey: exerciseLogKey(planId, input.performed_on, input.slot_key),
-  });
-  if (!stored) throw new Error("ذخیرهٔ حرکت روی دستگاه انجام نشد. دوباره تلاش کنید.");
-  return { queued: true };
+export function saveExerciseLog(planId: string, input: ExerciseLogInput) {
+  return putLatest(
+    `/workout-assignments/${planId}/exercise-log`,
+    input,
+    exerciseLogKey(planId, input.performed_on, input.slot_key)
+  );
 }

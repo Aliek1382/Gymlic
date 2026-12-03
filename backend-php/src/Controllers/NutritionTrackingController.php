@@ -201,7 +201,17 @@ final class NutritionTrackingController
         $date = $data['date'] ?? null;
         $result = $data['result'] ?? null;
         $note = $data['note'] ?? '';
-        if (!array_key_exists('result', $data) || !in_array($date, self::dates($plan, self::now()), true) || !in_array($result, ['followed', 'changed', 'skipped', null], true)
+        $now = self::now();
+        // Cover a week boundary during offline replay, while keeping dates
+        // before assignment and future dates outside the write window.
+        $oldest = max(substr($plan['assigned_at'], 0, 10), $now->modify('-6 days')->format('Y-m-d'));
+        if (!is_string($date) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date)
+            || !checkdate((int) substr($date, 5, 2), (int) substr($date, 8, 2), (int) substr($date, 0, 4))
+            || $date < $oldest || $date > $now->format('Y-m-d')) {
+            Response::error(422, 'meal_log_date_unavailable', 'مهلت ثبت این وعده گذشته است یا تاریخ آن در بازهٔ برنامه نیست.');
+            return;
+        }
+        if (!array_key_exists('result', $data) || !in_array($result, ['followed', 'changed', 'skipped', null], true)
             || !is_string($note) || mb_strlen($note) > 500) {
             Response::error(422, 'invalid_meal_log', 'تاریخ، نتیجه یا یادداشت وعده معتبر نیست.');
             return;
