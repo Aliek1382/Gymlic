@@ -273,7 +273,7 @@ function PlanSection({
             return (
               <div key={rowIndex} className="flex flex-wrap items-center gap-2 border-t border-border py-2 text-sm leading-6 text-muted-foreground first:border-t-0">
                 <p>{row.text}</p>
-                {guide && <ExerciseMediaButton name={guide.name} media={{ imageUrl: guide.imageUrl }} description={guide.description} />}
+                {guide && <ExerciseMediaButton name={guide.name} {...exerciseGuideForMove({ name: guide.nameEn })} />}
               </div>
             );
           }

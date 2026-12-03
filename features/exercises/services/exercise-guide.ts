@@ -35,6 +35,6 @@ export function exerciseGuideForMove(
 ) {
   const builtIn = findExerciseGuide(move.nameEn) ?? findExerciseGuide(move.name);
   const imageUrl = row?.media?.imageUrl || builtIn?.imageUrl || null;
-  const videoUrl = row?.media?.videoUrl || null;
+  const videoUrl = row?.media?.videoUrl || builtIn?.videoUrl || null;
   return { media: { imageUrl, videoUrl }, description: row?.instruction?.trim() || builtIn?.description };
 }

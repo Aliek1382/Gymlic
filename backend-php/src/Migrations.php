@@ -392,6 +392,12 @@ final class Migrations
             'check' => [['setting', 'migration.exercise-guides-next-30']],
         ],
         [
+            'id' => 'exercise-video-pilot',
+            'file' => 'exercise-video-pilot-update.sql',
+            'title' => 'کلیپ‌های آموزشی آزمایشی ۱۰ حرکت',
+            'check' => [['setting', 'migration.exercise-video-pilot']],
+        ],
+        [
             'id' => 'workout-plan-periods', 'file' => 'workout-plan-periods-update.sql',
             'title' => 'زمان‌بندی برنامهٔ تمرینی هفتگی و چهار‌هفته‌ای',
             'check' => [
