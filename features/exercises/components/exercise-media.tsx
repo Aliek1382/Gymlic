@@ -41,10 +41,28 @@ export function hasExerciseMedia(media: Partial<ExerciseMedia> | null | undefine
 export function ExerciseMediaView({ media, name }: { media: ExerciseMedia; name: string }) {
   const credits = guideCreditsPath(media.imageUrl);
   const video = media.videoUrl ? videoEmbed(media.videoUrl) : null;
+  const demo = /^\/exercise-guides\/video-v1\/[a-z0-9-]+\.mp4$/.test(media.videoUrl ?? "");
   return (
     <div className="space-y-3">
       {video?.kind === "file" && (
-        <video src={video.src} controls playsInline preload="metadata" className="w-full rounded-xl bg-black" />
+        <div className="space-y-1">
+          {demo && <p className="text-sm font-medium">کلیپ تصویری مرحله‌به‌مرحله</p>}
+          <video
+            src={video.src}
+            aria-label={`ویدئوی آموزش ${name}`}
+            poster={demo ? media.imageUrl ?? undefined : undefined}
+            controls
+            playsInline
+            preload={demo ? "none" : "metadata"}
+            className={demo ? "aspect-[4/3] w-full rounded-xl bg-black object-contain" : "w-full rounded-xl bg-black"}
+          />
+          {demo && (
+            <a href="/exercise-guides/video-v1/credits.html" target="_blank" rel="noopener noreferrer"
+              className="inline-block text-xs text-muted-foreground underline underline-offset-2">
+              منبع و مجوز ویدئو
+            </a>
+          )}
+        </div>
       )}
       {video?.kind === "iframe" && (
         <div className="aspect-video w-full overflow-hidden rounded-xl bg-black">
