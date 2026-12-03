@@ -16,6 +16,7 @@ export interface WorkoutPlanExerciseEntry {
   techniqueDescription: string | null;
   sortOrder: number;
   /** The library's how-to image and video for this exercise, if the admin set them. */
+  instruction?: string | null;
   imageUrl?: string | null;
   videoUrl?: string | null;
 }

@@ -408,7 +408,7 @@ final class WorkoutPlanBuilderController
         $media = Database::hasColumn('exercises', 'video_url') ? 'x.image_url, x.video_url,' : '';
         $stmt = Database::connection()->prepare(
             "SELECT e.id, e.day_id, e.exercise_id, e.sets, e.reps, e.weight_kg, e.rest_seconds, e.note, e.technique_id, e.sort_order,
-                    x.name AS exercise_name, x.name_en AS exercise_name_en, x.muscle_group, {$media}
+                    x.name AS exercise_name, x.name_en AS exercise_name_en, x.muscle_group, x.description AS exercise_instruction, {$media}
                     t.name AS technique_name, t.description AS technique_description
              FROM workout_plan_exercises e
              JOIN exercises x ON x.id = e.exercise_id

@@ -26,11 +26,15 @@ export type ExerciseLogInput = Pick<ExerciseLog,
   "performed_on" | "slot_key" | "exercise_key" | "exercise_name" | "actual_sets"
 > & { done: boolean };
 
+export function listExerciseLogs(athleteId: string) {
+  return api.get<History>(`/athletes/${athleteId}/exercise-logs`);
+}
+
 export function exerciseLogsOptions(athleteId?: string) {
   return queryOptions({
     queryKey: ["exercise-logs", athleteId],
     enabled: !!athleteId,
-    queryFn: () => api.get<History>(`/athletes/${athleteId}/exercise-logs`),
+    queryFn: () => listExerciseLogs(athleteId!),
   });
 }
 

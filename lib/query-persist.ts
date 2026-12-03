@@ -85,12 +85,47 @@ async function withStore<T>(
   }
 }
 
+type SessionValue<T> = { tokenHash: string; value: T };
+
+export async function readSessionOfflineValue<T>(key: string): Promise<T | undefined> {
+  const token = readToken();
+  if (!available() || !token) return undefined;
+  const tokenHash = await hashToken(token);
+  const saved = await withStore<SessionValue<T> | undefined>("readonly", store => store.get(key));
+  return readToken() === token && saved?.tokenHash === tokenHash ? saved.value : undefined;
+}
+
+/** Applies edits atomically, so two open tabs cannot overwrite each other's selections. */
+export async function changeSessionOfflineValue<T>(key: string, change: (value: T | undefined) => T): Promise<boolean> {
+  const token = readToken();
+  if (!available() || !token) return false;
+  const tokenHash = await hashToken(token);
+  let changed = false;
+  await withStore<SessionValue<T> | undefined>("readwrite", store => {
+    const request = store.get(key);
+    request.onsuccess = () => {
+      if (readToken() !== token) return;
+      const saved = request.result;
+      const value = change(saved?.tokenHash === tokenHash ? saved.value : undefined);
+      store.put({ tokenHash, value }, key);
+      changed = true;
+    };
+    return request;
+  });
+  return changed;
+}
+
+function sharedOfflineQuery(key: readonly unknown[]): boolean {
+  return (key[0] === "auth" && key[1] === "context") ||
+    (key[0] === "site-settings" && key[1] === "public");
+}
+
 /** Deletes the snapshot. Called on logout and on any session change. */
 export async function clearPersistedQueries(): Promise<void> {
   setLastSyncedAt(null);
   if (!available()) return;
   try {
-    await withStore("readwrite", (store) => store.delete(KEY));
+    await withStore("readwrite", (store) => store.clear());
   } catch {
     // Nothing more to do.
   }
@@ -111,10 +146,30 @@ export async function restoreQueries(queryClient: QueryClient): Promise<number |
     const tokenHash = await hashToken(token);
     if (readToken() !== token) return null;
     if (snapshot.tokenHash !== tokenHash || Date.now() - snapshot.savedAt > SNAPSHOT_MAX_AGE_MS) {
-      await clearPersistedQueries();
+      await withStore("readwrite", store => store.delete(KEY));
       return null;
     }
 
+    const auth = snapshot.state.queries.find(({ queryKey }) =>
+      queryKey[0] === "auth" && queryKey[1] === "context"
+    )?.state.data as { accountType?: string } | undefined;
+    if (auth?.accountType === "trainer") {
+      const allowed = snapshot.state.queries.filter(({ queryKey }) => sharedOfflineQuery(queryKey));
+      if (allowed.length !== snapshot.state.queries.length) {
+        snapshot.state.queries = allowed;
+        await withStore<Snapshot | undefined>("readwrite", store => {
+          const request = store.get(KEY);
+          request.onsuccess = () => {
+            const current = request.result;
+            if (readToken() === token && current?.tokenHash === tokenHash && current.savedAt === snapshot.savedAt) {
+              store.put(snapshot, KEY);
+            }
+          };
+          return request;
+        });
+      }
+    }
+    if (readToken() !== token) return null;
     hydrate(queryClient, snapshot.state);
     return snapshot.savedAt;
   } catch {
@@ -134,8 +189,11 @@ export function startPersistingQueries(
   const save = async (token: string) => {
     try {
       if (readToken() !== token) return;
+      const auth = queryClient.getQueryData<{ accountType?: string }>(["auth", "context"]);
+      if (!auth) return;
       const state = dehydrate(queryClient, {
-        shouldDehydrateQuery: (query) => query.meta?.persist !== false && (
+        shouldDehydrateQuery: (query) => query.meta?.persist !== false &&
+          (auth.accountType !== "trainer" || sharedOfflineQuery(query.queryKey)) && (
           query.state.status === "success" ||
           (query.state.data !== undefined && isNetworkError(query.state.error))
         ),
@@ -167,6 +225,8 @@ export function startPersistingQueries(
     if (event.type !== "updated" || event.action.type !== "success") return;
     // Ignore explicitly private and manually seeded data as sync signals.
     if (event.query.meta?.persist === false || event.action.manual || !navigator.onLine) return;
+    const auth = queryClient.getQueryData<{ accountType?: string }>(["auth", "context"]);
+    if (auth?.accountType === "trainer" && !sharedOfflineQuery(event.query.queryKey)) return;
     const token = readToken();
     if (!token) return;
     clearTimeout(timer);

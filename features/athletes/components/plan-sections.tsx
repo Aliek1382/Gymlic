@@ -30,6 +30,8 @@ import {
 } from "../utils/workout-plan-parse";
 import { dateFromKey, getTodayWeekday, headingWeekday } from "../utils/workout-plan-weekday";
 import { TechniqueInfo } from "@/features/techniques";
+import { OfflineGuideControls } from "@/features/exercises/components/offline-guide-controls";
+import { publicGuidePath } from "@/features/exercises/services/offline-guides";
 import { ExerciseMediaButton } from "@/features/exercises/components/exercise-media";
 import { WorkoutNotificationTarget } from "./workout-notification-target";
 import { useWorkoutPlanDays } from "../hooks/use-workout-plan-days";
@@ -102,7 +104,7 @@ function ExerciseRow({ row, index }: { row: ParsedExerciseRow; index: number }) 
               <span className={GROUP_CHIP}>{row.muscleGroup}</span>
             )}
             <p className="text-sm font-medium text-foreground">{move.name}</p>
-            <ExerciseMediaButton name={move.name} media={row.media} />
+            <ExerciseMediaButton name={move.name} media={row.media} description={row.instruction} />
             {row.customTechnique && (
               <TechniqueInfo
                 name={row.customTechnique.name}
@@ -444,6 +446,12 @@ function WorkoutPlanSections({
         </p>
       )}
 
+      {athleteView && isActivePlan && !todayOnly && (
+        <OfflineGuideControls paths={[...new Set(allDays.flatMap(day => day.exercises.flatMap(exercise => {
+          const path = publicGuidePath(exercise.imageUrl);
+          return path ? [path] : [];
+        })))].sort()} />
+      )}
       {shownSections.map((section, index) => (
         <PlanSection
           key={section.sessionKey ?? index}

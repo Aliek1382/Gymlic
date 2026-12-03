@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { AddAthleteDialog, AthleteList } from "@/features/athletes";
 import { RoleGate } from "@/features/authentication/components/role-gate";
 
@@ -15,7 +17,10 @@ export default function AthletesPage() {
               مدیریت کنید.
             </p>
           </div>
-          <AddAthleteDialog />
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline"><Link href="/athletes/offline/">شاگردان آفلاین</Link></Button>
+            <AddAthleteDialog />
+          </div>
         </div>
 
         <AthleteList />

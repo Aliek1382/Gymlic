@@ -34,7 +34,7 @@ export function AthleteOfflinePreparation({ athleteId }: { athleteId: string }) 
     const canPrepare = () => active && navigator.onLine && getToken() === token;
     const prepareShells = () => {
       if (canPrepare()) {
-        navigator.serviceWorker?.controller?.postMessage({ type: "PREPARE_ATHLETE_OFFLINE" });
+        navigator.serviceWorker?.controller?.postMessage({ type: "PREPARE_OFFLINE_SHELLS", audience: "athlete" });
       }
     };
     const prepare = () => {
