@@ -23,6 +23,7 @@ export interface ParsedMove {
   entryId?: string;
   exerciseId?: string;
   name: string;
+  nameEn?: string | null;
   reps: string | null;
 }
 
@@ -417,7 +418,7 @@ export function structuredDaysToSections(days: WorkoutPlanDay[]): ParsedSection[
         .map((exercise): ParsedExerciseRow => ({
           kind: "exercise",
           technique: "normal",
-          moves: [{ name: exercise.exerciseName, reps: exercise.reps, entryId: exercise.id, exerciseId: exercise.exerciseId }],
+          moves: [{ name: exercise.exerciseName, nameEn: exercise.exerciseNameEn, reps: exercise.reps, entryId: exercise.id, exerciseId: exercise.exerciseId }],
           sets: exercise.sets !== null ? String(exercise.sets) : null,
           drops: null,
           rest: {

@@ -31,6 +31,7 @@ import {
 import { dateFromKey, getTodayWeekday, headingWeekday } from "../utils/workout-plan-weekday";
 import { TechniqueInfo } from "@/features/techniques";
 import { OfflineGuideControls } from "@/features/exercises/components/offline-guide-controls";
+import { exerciseGuideForMove, findGuideForTextLine } from "@/features/exercises/services/exercise-guide";
 import { publicGuidePath } from "@/features/exercises/services/offline-guides";
 import { ExerciseMediaButton } from "@/features/exercises/components/exercise-media";
 import { WorkoutNotificationTarget } from "./workout-notification-target";
@@ -104,7 +105,7 @@ function ExerciseRow({ row, index }: { row: ParsedExerciseRow; index: number }) 
               <span className={GROUP_CHIP}>{row.muscleGroup}</span>
             )}
             <p className="text-sm font-medium text-foreground">{move.name}</p>
-            <ExerciseMediaButton name={move.name} media={row.media} description={row.instruction} />
+            <ExerciseMediaButton name={move.name} {...exerciseGuideForMove(move, row)} />
             {row.customTechnique && (
               <TechniqueInfo
                 name={row.customTechnique.name}
@@ -148,13 +149,15 @@ function ExerciseRow({ row, index }: { row: ParsedExerciseRow; index: number }) 
             </Badge>
           )}
         </div>
-        <p className="mt-1 text-sm font-medium text-foreground">
-          {row.moves
-            .map((move) =>
-              move.reps ? `${move.name} × ${toPersianDigits(move.reps)} تکرار` : move.name
-            )
-            .join(" + ")}
-        </p>
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-foreground">
+          {row.moves.map((move, index) => (
+            <span key={index} className="inline-flex flex-wrap items-center gap-1">
+              {index > 0 && <span aria-hidden="true">+</span>}
+              <span>{move.name}{move.reps && ` × ${toPersianDigits(move.reps)} تکرار`}</span>
+              <ExerciseMediaButton name={move.name} {...exerciseGuideForMove(move)} />
+            </span>
+          ))}
+        </div>
         {rest && <p className="mt-0.5 text-xs text-muted-foreground">{rest}</p>}
       </div>
     </div>
@@ -266,13 +269,12 @@ function PlanSection({
 
         {showContents && section.rows.map((row, rowIndex) => {
           if (row.kind === "text") {
+            const guide = findGuideForTextLine(row.text);
             return (
-              <p
-                key={rowIndex}
-                className="border-t border-border py-2 text-sm leading-6 text-muted-foreground first:border-t-0"
-              >
-                {row.text}
-              </p>
+              <div key={rowIndex} className="flex flex-wrap items-center gap-2 border-t border-border py-2 text-sm leading-6 text-muted-foreground first:border-t-0">
+                <p>{row.text}</p>
+                {guide && <ExerciseMediaButton name={guide.name} media={{ imageUrl: guide.imageUrl }} description={guide.description} />}
+              </div>
             );
           }
           number += 1;
@@ -447,10 +449,17 @@ function WorkoutPlanSections({
       )}
 
       {athleteView && isActivePlan && !todayOnly && (
-        <OfflineGuideControls paths={[...new Set(allDays.flatMap(day => day.exercises.flatMap(exercise => {
-          const path = publicGuidePath(exercise.imageUrl);
-          return path ? [path] : [];
-        })))].sort()} />
+        <OfflineGuideControls paths={[...new Set(
+          (builderMode === "structured" ? structuredDaysToSections(allDays) : sections)
+            .flatMap(section => section.rows.flatMap(row => {
+              if (row.kind === "text") {
+                return [findGuideForTextLine(row.text)?.imageUrl];
+              }
+              return row.moves.map(move => exerciseGuideForMove(move, row.technique === "normal" ? row : undefined).media.imageUrl);
+            }))
+            .map(publicGuidePath)
+            .filter((path): path is string => path !== null)
+        )].sort()} />
       )}
       {shownSections.map((section, index) => (
         <PlanSection

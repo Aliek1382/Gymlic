@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ExternalLink, PlayCircle } from "lucide-react";
 
 import { useBrowserOnline } from "@/lib/use-browser-online";
-import { hasOfflineGuide, publicGuidePath, GUIDE_CREDITS } from "../services/offline-guides";
+import { hasOfflineGuide, publicGuidePath, guideCreditsPath } from "../services/offline-guides";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -39,6 +39,7 @@ export function hasExerciseMedia(media: Partial<ExerciseMedia> | null | undefine
 
 /** The image and video of one exercise, stacked. */
 export function ExerciseMediaView({ media, name }: { media: ExerciseMedia; name: string }) {
+  const credits = guideCreditsPath(media.imageUrl);
   const video = media.videoUrl ? videoEmbed(media.videoUrl) : null;
   return (
     <div className="space-y-3">
@@ -60,8 +61,8 @@ export function ExerciseMediaView({ media, name }: { media: ExerciseMedia; name:
         // eslint-disable-next-line @next/next/no-img-element -- static export: no image optimizer, and GIFs must animate
         <img src={media.imageUrl} alt={name} className="mx-auto max-h-80 rounded-xl object-contain" loading="lazy" />
       )}
-      {publicGuidePath(media.imageUrl) && (
-        <a href={GUIDE_CREDITS} target="_blank" rel="noopener noreferrer"
+      {credits && (
+        <a href={credits} target="_blank" rel="noopener noreferrer"
           className="inline-block text-xs text-muted-foreground underline underline-offset-2">
           منبع و مجوز تصویر
         </a>
@@ -96,7 +97,7 @@ function AvailableGuide({ media, name }: { media: ExerciseMedia; name: string })
         {/* eslint-disable-next-line @next/next/no-img-element -- same-origin saved WebP */}
         <img src={savedPath} alt={name} className="mx-auto max-h-80 rounded-xl object-contain" />
         <p className="text-xs text-muted-foreground">Workout Guide، اثر Bryl Lim و مشارکت‌کنندگان · CC BY-SA 4.0</p>
-        <a href={GUIDE_CREDITS} target="_blank" rel="noopener noreferrer" className="text-xs underline">منبع و مجوز تصویر</a>
+        <a href={guideCreditsPath(savedPath) ?? undefined} target="_blank" rel="noopener noreferrer" className="text-xs underline">منبع و مجوز تصویر</a>
       </>
       : media.imageUrl && <p className="text-sm text-muted-foreground">تصویر این حرکت برای آفلاین ذخیره نشده است.</p>}
     {media.videoUrl && <p className="text-sm text-muted-foreground">پخش ویدئو به اینترنت نیاز دارد.</p>}
@@ -121,7 +122,7 @@ export function ExerciseMediaButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-0.5 rounded-md px-1 text-[11px] font-medium text-primary hover:bg-primary/10"
+        className="inline-flex items-center min-h-8 gap-1 rounded-md bg-primary/10 px-2 text-xs font-medium text-primary hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-ring"
         aria-label={`آموزش ${name}`}
       >
         <PlayCircle className="size-3.5" />
