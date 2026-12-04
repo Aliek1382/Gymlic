@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { ExternalLink, PlayCircle } from "lucide-react";
+import type { CoachGuide } from "../services/coach-exercise-media";
+import { CoachMediaView } from "./coach-media-view";
 
 import { useBrowserOnline } from "@/lib/use-browser-online";
 import { hasOfflineGuide, publicGuidePath, guideCreditsPath } from "../services/offline-guides";
@@ -127,13 +129,17 @@ export function ExerciseMediaButton({
   name,
   media,
   description,
+  coachGuide,
 }: {
   name: string;
   media: Partial<ExerciseMedia> | null | undefined;
   description?: string | null;
+  coachGuide?: CoachGuide;
 }) {
   const [open, setOpen] = useState(false);
-  if (!description?.trim() && !hasExerciseMedia(media)) return null;
+  const hasCoach = !!coachGuide?.slots.length;
+  const hasPublic = hasExerciseMedia(media);
+  if (!description?.trim() && !hasPublic && !hasCoach) return null;
 
   return (
     <>
@@ -152,7 +158,14 @@ export function ExerciseMediaButton({
             <DialogTitle>{name}</DialogTitle>
             <DialogDescription className="whitespace-pre-line">{description?.trim() || "راهنمای اجرای حرکت"}</DialogDescription>
           </DialogHeader>
-          {open && hasExerciseMedia(media) && <AvailableGuide media={{ imageUrl: media?.imageUrl ?? null, videoUrl: media?.videoUrl ?? null }} name={name} />}
+          {open && hasCoach && coachGuide && <section className="space-y-2">
+            <h3 className="text-sm font-semibold">آموزش مربی</h3>
+            <CoachMediaView guide={coachGuide} name={name} />
+          </section>}
+          {open && hasPublic && <section className="space-y-2">
+            {hasCoach && <h3 className="text-sm font-semibold">آموزش جیم‌لیک</h3>}
+            <AvailableGuide media={{ imageUrl: media?.imageUrl ?? null, videoUrl: media?.videoUrl ?? null }} name={name} />
+          </section>}
         </DialogContent>
       </Dialog>
     </>

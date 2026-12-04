@@ -43,13 +43,60 @@ final class WorkoutPlanBuilderController
             }
         }
 
-        $days = self::daysWithExercises($params['id']);
+        $days = self::daysWithExercises($params['id'], true);
         if ($assignment['athlete_id'] === $user['id'] && isset($assignment['schedule_mode'])) {
             $today = TrainingWeek::today();
             $days = array_values(array_filter($days, static fn (array $day): bool =>
                 $day['exercises'] !== [] && WorkoutPeriod::released($assignment, $day, $today)));
         }
+        if ($assignment['trainer_id'] === $user['id'] || $assignment['athlete_id'] === $user['id']) {
+            $rows = array_merge([], ...array_column($days, 'exercises'));
+            $planSlots = CoachExerciseMediaController::slots('plan_exercise_id', array_column($rows, 'id'));
+            $owned = array_filter($rows, static fn (array $row): bool => $row['exercise_owner'] === $assignment['trainer_id']);
+            $librarySlots = CoachExerciseMediaController::slots('exercise_id', array_unique(array_column($owned, 'exercise_id')));
+        }
+        foreach ($days as &$day) {
+            foreach ($day['exercises'] as &$row) {
+                $own = $planSlots[$row['id']] ?? [];
+                $library = $row['exercise_owner'] === $assignment['trainer_id'] ? ($librarySlots[$row['exercise_id']] ?? []) : [];
+                $row['coach_media'] = array_values(array_unique([...$own, ...$library]));
+                if ($assignment['trainer_id'] === $user['id']) {
+                    $row['coach_media_here'] = $own;
+                }
+                unset($row['exercise_owner']);
+            }
+            unset($row);
+        }
+        unset($day);
         Response::ok(['items' => $days]);
+    }
+
+    public static function authorizeCoachMedia(array $params, bool $write): array
+    {
+        $user = Auth::requireUser();
+        $assignment = self::assignmentOr404($params['id']);
+        $trainer = $assignment['trainer_id'] === $user['id'];
+        Acl::require($trainer || (!$write && $assignment['athlete_id'] === $user['id']));
+        Limits::requirePlanVisible($assignment, $user['id']);
+        if ($write) {
+            Limits::requireWritable($user['id'], $assignment['athlete_id'] ?? null);
+        }
+        if (!$trainer) {
+            self::requireReleasedToAthlete($assignment);
+        }
+        if (!isset($params['exId'])) {
+            return $assignment;
+        }
+        $day = self::dayOr404($params['id'], $params['dayId']);
+        if (!$trainer && isset($assignment['schedule_mode']) && !WorkoutPeriod::released($assignment, $day, TrainingWeek::today())) {
+            Response::error(404, 'not_found', 'این جلسه هنوز منتشر نشده است.');
+            exit;
+        }
+        $row = self::exerciseOr404($day['id'], $params['exId']);
+        $stmt = Database::connection()->prepare('SELECT id FROM exercises WHERE id = ? AND created_by = ?');
+        $stmt->execute([$row['exercise_id'], $assignment['trainer_id']]);
+        $row['library_media_id'] = $stmt->fetchColumn() ?: null;
+        return $row;
     }
 
     public static function createDay(array $params): void
@@ -388,7 +435,7 @@ final class WorkoutPlanBuilderController
     }
 
     /** @return array<int, array<string, mixed>> */
-    public static function daysWithExercises(string $assignmentId): array
+    public static function daysWithExercises(string $assignmentId, bool $includeOwner = false): array
     {
         $stmt = Database::connection()->prepare(
             'SELECT id, week_number, day_number, day_name, sort_order
@@ -405,10 +452,11 @@ final class WorkoutPlanBuilderController
 
         $dayIds = array_column($days, 'id');
         $placeholders = implode(',', array_fill(0, count($dayIds), '?'));
+        $owner = $includeOwner ? 'x.created_by AS exercise_owner,' : '';
         $media = Database::hasColumn('exercises', 'video_url') ? 'x.image_url, x.video_url,' : '';
         $stmt = Database::connection()->prepare(
             "SELECT e.id, e.day_id, e.exercise_id, e.sets, e.reps, e.weight_kg, e.rest_seconds, e.note, e.technique_id, e.sort_order,
-                    x.name AS exercise_name, x.name_en AS exercise_name_en, x.muscle_group, x.description AS exercise_instruction, {$media}
+                    x.name AS exercise_name, x.name_en AS exercise_name_en, x.muscle_group, x.description AS exercise_instruction, {$owner} {$media}
                     t.name AS technique_name, t.description AS technique_description
              FROM workout_plan_exercises e
              JOIN exercises x ON x.id = e.exercise_id

@@ -34,6 +34,7 @@ import { OfflineGuideControls } from "@/features/exercises/components/offline-gu
 import { exerciseGuideForMove, findGuideForTextLine } from "@/features/exercises/services/exercise-guide";
 import { publicGuidePath } from "@/features/exercises/services/offline-guides";
 import { ExerciseMediaButton } from "@/features/exercises/components/exercise-media";
+import { planGuidePath, textGuideName, textGuidePath, useTextCoachMedia, type CoachGuide, type CoachMediaSlot } from "@/features/exercises/services/coach-exercise-media";
 import { WorkoutNotificationTarget } from "./workout-notification-target";
 import { useWorkoutPlanDays } from "../hooks/use-workout-plan-days";
 import type { Weekday } from "../utils/workout-plan-text";
@@ -87,13 +88,18 @@ function restLine(row: ParsedExerciseRow): string | null {
   return parts.length > 0 ? parts.join(" • ") : null;
 }
 
-function ExerciseRow({ row, index }: { row: ParsedExerciseRow; index: number }) {
+function ExerciseRow({ row, index, planId, textGuide }: {
+  row: ParsedExerciseRow; index: number; planId: string; textGuide: (name: string) => CoachGuide | undefined;
+}) {
   const label = techniqueLabel(row.technique);
   const rest = restLine(row);
   const number = toPersianDigits(index);
 
   if (row.technique === "normal") {
     const move = row.moves[0];
+    const coachGuide = row.coachGuide && move.entryId
+      ? { path: planGuidePath(planId, row.coachGuide.dayId, move.entryId), slots: row.coachGuide.slots }
+      : textGuide(move.name);
     return (
       <div className={cn(ROW_GRID, "border-t border-border py-2")}>
         <span className="text-center text-xs font-bold text-muted-foreground">
@@ -105,7 +111,7 @@ function ExerciseRow({ row, index }: { row: ParsedExerciseRow; index: number }) 
               <span className={GROUP_CHIP}>{row.muscleGroup}</span>
             )}
             <p className="text-sm font-medium text-foreground">{move.name}</p>
-            <ExerciseMediaButton name={move.name} {...exerciseGuideForMove(move, row)} />
+            <ExerciseMediaButton name={move.name} {...exerciseGuideForMove(move, row)} coachGuide={coachGuide} />
             {row.customTechnique && (
               <TechniqueInfo
                 name={row.customTechnique.name}
@@ -154,7 +160,7 @@ function ExerciseRow({ row, index }: { row: ParsedExerciseRow; index: number }) 
             <span key={index} className="inline-flex flex-wrap items-center gap-1">
               {index > 0 && <span aria-hidden="true">+</span>}
               <span>{move.name}{move.reps && ` × ${toPersianDigits(move.reps)} تکرار`}</span>
-              <ExerciseMediaButton name={move.name} {...exerciseGuideForMove(move)} />
+              <ExerciseMediaButton name={move.name} {...exerciseGuideForMove(move)} coachGuide={textGuide(move.name)} />
             </span>
           ))}
         </div>
@@ -177,12 +183,14 @@ function PlanSection({
   section,
   isToday,
   tick,
-  trackingPlan, sectionIndex,
+  trackingPlan, sectionIndex, planId, textCoachMedia,
   collapsible = false,
   sessionDate,
   logDate,
 }: {
   trackingPlan?: string;
+  planId: string;
+  textCoachMedia?: Record<string, CoachMediaSlot[]>;
   sectionIndex: number;
   section: ParsedSection;
   isToday: boolean;
@@ -197,6 +205,10 @@ function PlanSection({
   const contentId = useId();
   const showContents = !collapsible || (expanded ?? isToday);
   let number = 0;
+  function textGuide(name: string) {
+    const slots = textCoachMedia?.[textGuideName(name)];
+    return slots?.length ? { path: textGuidePath(planId, name), slots } : undefined;
+  }
 
   return (
     <section
@@ -273,13 +285,13 @@ function PlanSection({
             return (
               <div key={rowIndex} className="flex flex-wrap items-center gap-2 border-t border-border py-2 text-sm leading-6 text-muted-foreground first:border-t-0">
                 <p>{row.text}</p>
-                {guide && <ExerciseMediaButton name={guide.name} {...exerciseGuideForMove({ name: guide.nameEn })} />}
+                {guide && <ExerciseMediaButton name={guide.name} {...exerciseGuideForMove({ name: guide.nameEn })} coachGuide={textGuide(guide.name)} />}
               </div>
             );
           }
           number += 1;
           return <div key={rowIndex}>
-            <ExerciseRow row={row} index={number} />
+            <ExerciseRow row={row} index={number} planId={planId} textGuide={textGuide} />
             {trackingPlan && row.moves.map((move, i) => {
               const key = move.exerciseId ?? move.name.trim().normalize();
               const slot = move.entryId ?? [sectionIndex, rowIndex, i, key].join("/");
@@ -312,6 +324,7 @@ function WorkoutPlanSections({
   todayOnly: boolean;
 }) {
   const structuredDays = useWorkoutPlanDays(builderMode === "structured" ? planId : null);
+  const textCoachMedia = useTextCoachMedia(builderMode === "text" ? planId : null);
   const date = useWorkoutToday(!!schedule);
   const currentWeek = schedule ? workoutWeek(schedule, date) : 0;
   const defaultWeek = schedule?.mode === "four_week" ? Math.min(4, Math.max(currentWeek, 1)) : 1;
@@ -466,6 +479,8 @@ function WorkoutPlanSections({
           key={section.sessionKey ?? index}
           trackingPlan={ticksEnabled && (builderMode === "text" || isScheduled(section)) ? planId : undefined}
           sectionIndex={index}
+          planId={planId}
+          textCoachMedia={textCoachMedia.data}
           section={section}
           isToday={today !== null && headingWeekday(section.heading) === today && isScheduled(section)}
           tick={tickFor(section)}

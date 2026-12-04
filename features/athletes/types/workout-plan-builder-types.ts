@@ -1,3 +1,5 @@
+import type { CoachMediaSlot } from "@/features/exercises/services/coach-exercise-media";
+
 export interface WorkoutPlanExerciseEntry {
   id: string;
   exerciseId: string;
@@ -19,6 +21,8 @@ export interface WorkoutPlanExerciseEntry {
   instruction?: string | null;
   imageUrl?: string | null;
   videoUrl?: string | null;
+  coachMedia?: CoachMediaSlot[];
+  coachMediaHere?: CoachMediaSlot[];
 }
 
 export interface WorkoutPlanDay {

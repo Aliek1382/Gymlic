@@ -59,7 +59,16 @@ final class LibraryController
         );
         $stmt->execute(['user_id' => $user['id']]);
 
-        Response::ok(['items' => self::castMacros($params['kind'], $stmt->fetchAll())]);
+        $items = self::castMacros($params['kind'], $stmt->fetchAll());
+        if ($params['kind'] === 'exercises' && $user['account_type'] === 'trainer') {
+            $owned = array_filter($items, static fn (array $item): bool => $item['created_by'] === $user['id']);
+            $slots = CoachExerciseMediaController::slots('exercise_id', array_column($owned, 'id'));
+            foreach ($items as &$item) {
+                $item['coach_media'] = $slots[$item['id']] ?? [];
+            }
+            unset($item);
+        }
+        Response::ok(['items' => $items]);
     }
 
     /** Same library, ordered by how often this trainer has reached for each entry. */

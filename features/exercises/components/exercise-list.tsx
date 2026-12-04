@@ -1,6 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { CoachMediaEditor } from "./coach-media-editor";
+import { libraryGuidePath } from "../services/coach-exercise-media";
 import { Dumbbell, Search } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -36,6 +39,7 @@ function matchesQuery(exercise: ExerciseSummary, query: string): boolean {
 
 export function ExerciseList() {
   const exercises = useExercises();
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
 
   const filtered = useMemo(() => {
@@ -132,7 +136,15 @@ export function ExerciseList() {
                       media={exercise}
                       description={exercise.description}
                     />
-                    {exercise.isCustom && <CustomExerciseActions exercise={exercise} />}
+                    {exercise.isCustom && <>
+                      <CoachMediaEditor name={exercise.name} path={libraryGuidePath(exercise.id)}
+                        placement="library" slots={exercise.coachMedia ?? []}
+                        onChange={() => {
+                          void queryClient.invalidateQueries({ queryKey: ["exercises"] });
+                          void queryClient.invalidateQueries({ queryKey: ["athletes", "workout-plan-days"] });
+                        }} />
+                      <CustomExerciseActions exercise={exercise} />
+                    </>}
                   </div>
                 </div>
               ))}

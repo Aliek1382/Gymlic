@@ -52,6 +52,7 @@ use Gymlic\Controllers\TrainerDataExportController;
 use Gymlic\Controllers\RevenueController;
 use Gymlic\Controllers\ClubController;
 use Gymlic\Controllers\ContentLibraryController;
+use Gymlic\Controllers\CoachExerciseMediaController;
 use Gymlic\Controllers\LibraryController;
 use Gymlic\Controllers\MemberController;
 use Gymlic\Controllers\ClubClassController;
@@ -281,6 +282,15 @@ $router->patch('/plans/workout/{id}/days/{dayId}/exercises/{exId}', fn (array $p
 $router->delete('/plans/workout/{id}/days/{dayId}/exercises/{exId}', fn (array $p) => WorkoutPlanBuilderController::deleteExercise($p));
 $router->post('/plans/workout/{id}/days/{dayId}/copy', fn (array $p) => WorkoutPlanBuilderController::copyDay($p));
 $router->post('/plans/workout/{id}/weeks/{weekNumber}/copy', fn (array $p) => WorkoutPlanBuilderController::copyWeek($p));
+
+// Lesson binaries are always fetched through an authenticated route.
+$router->get('/coach-exercise-media/capabilities', fn () => CoachExerciseMediaController::capabilities());
+$router->get('/plans/workout/{id}/text-coach-media', fn (array $p) => CoachExerciseMediaController::text($p, 'GET'));
+foreach (['get' => 'GET', 'post' => 'POST', 'delete' => 'DELETE'] as $verb => $method) {
+    $router->{$verb}('/plans/workout/{id}/text-coach-media/{move}/{slot}', fn (array $p) => CoachExerciseMediaController::text($p, $method));
+    $router->{$verb}('/plans/workout/{id}/days/{dayId}/exercises/{exId}/coach-media/{slot}', fn (array $p) => CoachExerciseMediaController::plan($p, $method));
+    $router->{$verb}('/library/exercises/{id}/coach-media/{slot}', fn (array $p) => CoachExerciseMediaController::library($p, $method));
+}
 
 $router->get('/plans/nutrition/{id}/tracking', fn (array $p) => NutritionTrackingController::athlete($p));
 $router->get('/athletes/{id}/nutrition-tracking', fn (array $p) => NutritionTrackingController::trainer($p));
