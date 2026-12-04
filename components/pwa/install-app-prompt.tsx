@@ -1,5 +1,7 @@
 "use client";
 
+import { isAndroidApp } from "@/lib/native-session";
+
 import { useCallback, useEffect, useState } from "react";
 import { Download, Share, SquarePlus, X } from "lucide-react";
 
@@ -60,6 +62,7 @@ export function InstallAppPrompt() {
   const [showAndroidNote, setShowAndroidNote] = useState(false);
 
   useEffect(() => {
+    if (isAndroidApp()) return;
     if (isStandalone() || wasDismissedRecently()) return;
 
     if (isIos()) {

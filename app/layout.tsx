@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Vazirmatn } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
+import { AndroidRuntime } from "@/components/providers/android-runtime";
 import { QueryProvider } from "@/components/providers/query-provider";
 import { OfflineBanner } from "@/components/pwa/offline-banner";
 import { OfflineSync } from "@/components/pwa/offline-sync";
@@ -71,6 +72,7 @@ export default function RootLayout({
             paint (see lib/brand-theme.ts); BrandTheme keeps it current. */}
         <script dangerouslySetInnerHTML={{ __html: BRAND_BOOT_SCRIPT }} />
         <QueryProvider>
+          <AndroidRuntime />
           <ErrorReporter />
           <BrandTheme />
           <ViewAsBanner />

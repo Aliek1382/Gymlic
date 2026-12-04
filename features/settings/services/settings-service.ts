@@ -60,7 +60,7 @@ export async function updatePassword(
     current_password: currentPassword,
     password,
   });
-  setToken(data.token);
+  await setToken(data.token);
 }
 
 /**

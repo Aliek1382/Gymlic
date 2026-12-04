@@ -5,11 +5,16 @@
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build --turbopack && node deploy/copy-assets.mjs",
+    "android:sync": "npm run build && cap sync android",
     "lint": "eslint",
     "preview": "npx --yes serve out",
     "docs:pdf": "node docs/deploy-guide/build.mjs"
   },
   "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/app": "8.0.0",
+    "@capacitor/browser": "8.0.0",
+    "@capacitor/core": "8.6.3",
     "@hookform/resolvers": "^5.4.0",
     "@radix-ui/react-avatar": "^1.2.3",
     "@radix-ui/react-dialog": "^1.1.20",
@@ -46,6 +51,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.6.3",
     "@eslint/eslintrc": "^3",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",

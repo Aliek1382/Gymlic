@@ -13,6 +13,9 @@ import { ROLE_LABEL } from "@/components/layout/sidebar-nav";
 import { AccessBlockedNotice } from "@/components/access-blocked-notice";
 import { useAuthContext } from "@/features/authentication/hooks/use-auth-context";
 import { usePublicSettings } from "@/features/site-settings";
+import { useSignOut } from "@/features/authentication/hooks/use-sign-out";
+import { Button } from "@/components/ui/button";
+import { isAndroidApp } from "@/lib/native-session";
 
 export default function DashboardLayout({
   children,
@@ -22,6 +25,7 @@ export default function DashboardLayout({
   const router = useRouter();
   const { data: context, isPending, isError } = useAuthContext();
   const { maintenance } = usePublicSettings();
+  const signOut = useSignOut();
 
   // The Redirect Rules used to run in a Server Component, before any HTML was
   // sent. Under `output: "export"` the shell is already in the browser by the
@@ -130,6 +134,15 @@ export default function DashboardLayout({
     !context.activeMembership
   ) {
     return <RouteLoading />;
+  }
+
+  if (isAndroidApp() && context.accountType !== "athlete") {
+    return <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 px-6 text-center">
+      <h1 className="text-xl font-bold">نسخهٔ آزمایشی ورزشکاران</h1>
+      <p className="text-sm text-muted-foreground">برای آزمایش اپ با حساب ورزشکار وارد شو. پنل مربی و باشگاه در سایت جیم‌لیک در دسترس است.</p>
+      <Button type="button" onClick={() => signOut.mutate()} disabled={signOut.isPending}>خروج از حساب</Button>
+      {signOut.isError && <p role="alert" className="text-sm text-destructive">خروج کامل نشد. دوباره تلاش کن.</p>}
+    </main>;
   }
 
   const fullName =

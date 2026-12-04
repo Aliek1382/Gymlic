@@ -13,6 +13,8 @@ import { clearPersistedQueries } from "@/lib/query-persist";
 import { clearQueue, enqueue, isQueueable, type Queued } from "@/lib/offline-queue";
 import { clearViewAs, getViewAsToken } from "@/lib/view-as";
 
+import { getNativeToken, isAndroidApp, setNativeToken } from "@/lib/native-session";
+
 import { ApiError } from "./api-error";
 
 export { ApiError } from "./api-error";
@@ -43,6 +45,7 @@ export function getToken(): string | null {
   // A tab showing a user's panel to an admin (lib/view-as.ts) uses that view's session.
   const viewAs = getViewAsToken();
   if (viewAs) return viewAs;
+  if (isAndroidApp()) return getNativeToken();
   try {
     return window.localStorage.getItem(TOKEN_STORAGE_KEY);
   } catch {
@@ -51,7 +54,7 @@ export function getToken(): string | null {
   }
 }
 
-export function setToken(token: string | null): void {
+export async function setToken(token: string | null): Promise<void> {
   if (typeof window === "undefined") return;
   // Signing out of a view ends the view; the admin's own session and the
   // offline data that belongs to it stay as they are.
@@ -68,6 +71,7 @@ export function setToken(token: string | null): void {
     void clearQueue();
     void clearPersistedQueries();
   }
+  if (isAndroidApp()) return setNativeToken(token);
   try {
     if (token === null) {
       window.localStorage.removeItem(TOKEN_STORAGE_KEY);
@@ -121,7 +125,7 @@ async function request<T>(
     // Only a network failure (fetch rejecting) is queued, never an HTTP
     // error response, and only for the allow-listed writes.
     if (
-      options.queueable &&
+      options.queueable && !isAndroidApp() &&
       method !== "GET" &&
       !options.formData &&
       isQueueable(method, path, options.body) &&
@@ -158,7 +162,7 @@ export async function putLatest(path: string, body: unknown, replacementKey: str
   if (!token || getViewAsToken()) {
     throw new ApiError("برای ثبت تغییر، با حساب خود وارد شوید.", 403, "read_only_session");
   }
-  if (typeof indexedDB === "undefined" && navigator.onLine) {
+  if (isAndroidApp() || (typeof indexedDB === "undefined" && navigator.onLine)) {
     await request("PUT", path, { body });
     return { queued: false };
   }

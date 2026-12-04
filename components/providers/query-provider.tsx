@@ -4,6 +4,7 @@ import * as React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { restoreQueries, startPersistingQueries } from "@/lib/query-persist";
+import { prepareNativeSession } from "@/lib/native-session";
 import { setLastSyncedAt } from "@/lib/sync-status";
 
 // Persisted entries must outlive the default 5-minute garbage collection, or
@@ -40,7 +41,7 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
     // Restoring before the first render of the panel means a screen opened
     // offline already has its data, and a fresh fetch can't be overwritten by
     // an older snapshot arriving late.
-    void restoreQueries(queryClient).then((savedAt) => {
+    void prepareNativeSession().then(() => restoreQueries(queryClient)).then((savedAt) => {
       if (cancelled) return;
       if (savedAt) setLastSyncedAt(savedAt);
       stop = startPersistingQueries(queryClient, setLastSyncedAt);

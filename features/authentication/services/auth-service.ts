@@ -2,6 +2,7 @@ import { api, setToken } from "@/lib/api/client";
 import { isViewAsTab } from "@/lib/view-as";
 import { endViewAs } from "@/features/view-as/services/view-as-service";
 import { removeCurrentDeviceSubscription } from "@/features/push/services/push-service";
+import { isAndroidApp } from "@/lib/native-session";
 import type { AccountType, InvitationRole } from "@/types/database.types";
 
 import type { Profile } from "../types/auth-types";
@@ -69,7 +70,7 @@ export async function signInWithPassword(
       },
     };
   }
-  setToken(data.token);
+  await setToken(data.token);
   return { twoFactor: null };
 }
 
@@ -78,7 +79,7 @@ export async function verifyLoginCode(challengeId: string, code: string): Promis
     challenge_id: challengeId,
     code: code.trim(),
   });
-  setToken(data.token);
+  await setToken(data.token);
 }
 
 export async function resendLoginCode(challengeId: string): Promise<void> {
@@ -95,7 +96,7 @@ export async function signUpWithPassword(
     password,
     first_name: name,
   });
-  setToken(data.token);
+  await setToken(data.token);
 
   // Signup always returns a live session — there is no email-confirmation
   // step to wait on the way the Supabase project had.
@@ -203,10 +204,13 @@ export async function signOut() {
   await removeCurrentDeviceSubscription();
   try {
     await api.post("/auth/logout");
+  } catch (error) {
+    if (!isAndroidApp()) throw error;
+    // The local Android vault and in-memory cache are still cleared when offline.
   } finally {
     // The local token goes either way: a failed logout call must not leave
     // the browser believing it is still signed in.
-    setToken(null);
+    await setToken(null);
   }
 }
 

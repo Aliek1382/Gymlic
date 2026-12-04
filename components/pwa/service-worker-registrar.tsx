@@ -1,5 +1,7 @@
 "use client";
 
+import { isAndroidApp } from "@/lib/native-session";
+
 import { useEffect } from "react";
 
 /**
@@ -9,6 +11,7 @@ import { useEffect } from "react";
  */
 export function ServiceWorkerRegistrar() {
   useEffect(() => {
+    if (isAndroidApp()) return;
     // In dev the worker would sit in front of HMR and serve stale chunks.
     if (process.env.NODE_ENV !== "production") return;
     if (!("serviceWorker" in navigator)) return;
