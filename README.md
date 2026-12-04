@@ -45,6 +45,7 @@ static export بیلد می‌شود و بک‌اند PHP خام بدون Compos
 ندارد، بیلد را روی سیستم خودتان بگیرید و فقط خروجی را آپلود کنید.
 
 ```bash
+npm ci --include=dev
 npm run build      # خروجی در out/ ساخته می‌شود؛ .htaccess و serve.json کنارش کپی می‌شوند
 npm run preview    # پیش‌نمایش محلی همان خروجی روی http://localhost:3000
 ```
@@ -131,12 +132,9 @@ deploy\deploy.bat all      هر دو
 فیچر تغییر دیتابیس لازم دارد، دستور `ALTER`/`CREATE` دقیقش در توضیح همان PR
 نوشته می‌شود — از روی کد حدس نزنید.
 
-**۲. merge و `git pull`.** اگر `package.json` هم عوض شده باشد (یعنی کتابخانه‌ای
-اضافه یا به‌روز شده)، بعد از pull یک‌بار هم:
-
-```
-npm install
-```
+**۲. merge و `git pull`.** اسکریپت `deploy\deploy.bat` هنگام انتشار فرانت،
+وابستگی‌ها را از `package-lock.json` نصب می‌کند و سپس بیلد می‌گیرد. برای بیلد
+دستی، ابتدا `npm ci --include=dev` را اجرا کنید.
 
 **۳. دیتابیس.** اسکریپت استقرار دیتابیس را لمس نمی‌کند؛ دو راه هست.
 
@@ -194,6 +192,12 @@ deploy\deploy.bat all
 
 هر کدام از این‌ها یک بار روی یک هاست واقعی اتفاق افتاده است. علامت را پیدا
 کنید، نه علت را حدس بزنید.
+
+**`Module not found: Can't resolve '@capacitor/core'` یا خطای مشابه برای `@capacitor/app` و `@capacitor/browser`**
+این مرحله روی ویندوز، پیش از آپلود، اجرا می‌شود. در ریشهٔ مخزن آخرین نسخه را
+دریافت کنید تا اسکریپت انتشار، وابستگی‌ها را پیش از ساخت نصب کند. اگر ساخت را
+دستی اجرا می‌کنید، اول `npm ci --include=dev` را اجرا کنید. فایل‌های
+`package.json` و `package-lock.json` باید از یک نسخهٔ مخزن باشند.
 
 **`\WinSCP\WinSCP.com was unexpected at this time`**
 مسیر WinSCP در `deploy.config.bat` پرانتز دارد و اسکریپت آن را جای دیگری چاپ
