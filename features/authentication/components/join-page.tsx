@@ -43,7 +43,7 @@ export function JoinPage() {
   const inviter = invitation.clubName
     ? `باشگاه «${invitation.clubName}»`
     : "مربی شما";
-  const asRole = invitation.invitedRole === "trainer" ? "به‌عنوان مربی " : "";
+  const asRole = invitation.invitedRole === "trainer" ? "به‌عنوان مربی " : invitation.invitedRole === "reception" ? "به‌عنوان مسئول پذیرش " : "";
 
   // Signing up is impossible for someone who already has an account, so a
   // signed-in visitor accepts the invite with the account they hold — the

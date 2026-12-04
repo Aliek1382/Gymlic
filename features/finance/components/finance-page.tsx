@@ -104,7 +104,7 @@ export function FinancePage() {
             <MyTierBadge />
           </div>
           <p className="text-sm text-muted-foreground">
-            درآمد و شهریه‌های دریافتی باشگاه، و وضعیت اشتراک شما در پلتفرم.
+            دریافتی‌ها، هزینه‌ها و وضعیت اشتراک جیم‌لیک.
           </p>
         </div>
 
@@ -115,7 +115,7 @@ export function FinancePage() {
           window.history.replaceState(null, "", url);
         }} className="space-y-6">
           <TabsList>
-            <TabsTrigger value="revenue">درآمد باشگاه</TabsTrigger>
+            <TabsTrigger value="revenue">گردش مالی باشگاه</TabsTrigger>
             <TabsTrigger value="subscription">اشتراک پلتفرم</TabsTrigger>
           </TabsList>
 

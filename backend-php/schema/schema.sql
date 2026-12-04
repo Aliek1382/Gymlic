@@ -374,6 +374,19 @@ CREATE TABLE revenue_entries (
   CONSTRAINT chk_revenue_amount CHECK (amount > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE club_expenses (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  club_id CHAR(36) NOT NULL,
+  title VARCHAR(150) NOT NULL,
+  category ENUM('rent','payroll','utilities','equipment','other') NOT NULL,
+  amount_toman BIGINT UNSIGNED NOT NULL,
+  occurred_at DATE NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_club_expenses_date (club_id, occurred_at, created_at),
+  CONSTRAINT fk_club_expense_club FOREIGN KEY (club_id) REFERENCES clubs(id) ON DELETE CASCADE,
+  CONSTRAINT chk_club_expense_amount CHECK (amount_toman > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- =========================================================================
 -- class_attendance_logs
 -- =========================================================================
@@ -386,6 +399,13 @@ CREATE TABLE club_class_sessions (
   cancelled_at DATETIME NULL,
   KEY idx_club_classes_day (club_id, class_date, starts_at),
   CONSTRAINT fk_club_classes_club FOREIGN KEY (club_id) REFERENCES clubs(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE club_class_booking_options (
+  session_id CHAR(36) NOT NULL PRIMARY KEY,
+  capacity SMALLINT UNSIGNED NOT NULL,
+  CONSTRAINT fk_ccbo_session FOREIGN KEY (session_id) REFERENCES club_class_sessions(id) ON DELETE CASCADE,
+  CONSTRAINT chk_ccbo_capacity CHECK (capacity BETWEEN 1 AND 100)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE club_class_participants (

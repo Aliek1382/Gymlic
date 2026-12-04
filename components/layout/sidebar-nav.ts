@@ -215,6 +215,7 @@ export const SIDEBAR_NAV: Record<AccountType, SidebarNavEntry[]> = {
     { label: "برنامه غذایی", href: "/nutrition", icon: Apple },
     { label: "جلسات خصوصی", href: "/session-packages", icon: CalendarCheck },
     { label: "عضویت من", href: "/membership", icon: CreditCard },
+    { label: "رزرو کلاس باشگاه", href: "/classes", icon: Calendar },
     { label: "پرسشنامه‌ها", href: "/questionnaires", icon: ClipboardList },
     {
       label: "ارتباطات",

@@ -81,7 +81,7 @@ final class MemberPaymentController
     public static function savePaymentInfo(array $params): void
     {
         $user = Auth::requireUser();
-        Acl::require(Acl::managesClub($user['id'], $params['id']));
+        Acl::require(Acl::hasClubRole($user['id'], $params['id'], ['owner']));
         if (!self::requireReady()) {
             return;
         }

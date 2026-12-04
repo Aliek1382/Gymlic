@@ -416,6 +416,18 @@ final class Migrations
             'title' => 'کلاس‌های باشگاه و حضور و غیاب',
             'check' => [['table', 'club_class_sessions'], ['table', 'club_class_participants'], ['column', 'class_attendance_logs', 'class_session_id']],
         ],
+        [
+            'id' => 'club-class-booking',
+            'file' => 'club-class-booking-update.sql',
+            'title' => 'زمان‌بندی و رزرو کلاس‌های باشگاه',
+            'check' => [['table', 'club_class_booking_options']],
+        ],
+        [
+            'id' => 'club-expenses',
+            'file' => 'club-expenses-update.sql',
+            'title' => 'ثبت هزینه‌ها و گزارش گردش مالی باشگاه',
+            'check' => [['table', 'club_expenses']],
+        ],
     ];
 
     /**

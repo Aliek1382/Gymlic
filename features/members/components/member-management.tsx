@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { downloadCsv } from "@/lib/download-csv";
+import { Button } from "@/components/ui/button";
 import { Search, Users } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
@@ -189,11 +191,15 @@ export function MemberManagement({
           />
         </div>
 
-        <AddMemberDialog
-          clubId={clubId}
-          open={addOpen}
-          onOpenChange={setAddOpen}
-        />
+        <div className="flex flex-wrap gap-2">
+          {filteredMembers.length > 0 && <Button type="button" variant="outline" onClick={() =>
+            downloadCsv("gymlic-members.csv", [
+              ["نام عضو", "تلفن", "طرح عضویت", "وضعیت", "تاریخ عضویت (میلادی)", "پایان عضویت (میلادی)"],
+              ...filteredMembers.map(member => [member.name, member.phone ? `'${member.phone}` : "", member.planName,
+                MEMBER_STATUS_LABEL[member.status], member.joinedAt.slice(0, 10), member.expiresAt]),
+            ])}>خروجی اعضای فیلترشده</Button>}
+          <AddMemberDialog clubId={clubId} open={addOpen} onOpenChange={setAddOpen} />
+        </div>
       </div>
 
       <ExpiryAlert

@@ -143,7 +143,7 @@ final class MemberController
         $user = Auth::requireUser();
         $pdo = Database::connection();
 
-        $stmt = $pdo->prepare('SELECT club_id, created_by FROM invitations WHERE id = :id');
+        $stmt = $pdo->prepare('SELECT club_id, created_by, invited_role FROM invitations WHERE id = :id');
         $stmt->execute(['id' => $params['id']]);
         $invite = $stmt->fetch();
 
@@ -151,10 +151,14 @@ final class MemberController
             Response::error(404, 'not_found', 'Invitation not found.');
             return;
         }
-        Acl::require(
-            $invite['created_by'] === $user['id']
-            || ($invite['club_id'] !== null && Acl::managesClub($user['id'], $invite['club_id']))
-        );
+        if ($invite['invited_role'] === 'reception') {
+            Acl::require($invite['club_id'] !== null && Acl::hasClubRole($user['id'], $invite['club_id'], ['owner']));
+        } else {
+            Acl::require(
+                $invite['created_by'] === $user['id']
+                || ($invite['club_id'] !== null && Acl::managesClub($user['id'], $invite['club_id']))
+            );
+        }
 
         $pdo->prepare("UPDATE invitations SET status = 'revoked' WHERE id = :id AND status = 'pending'")
             ->execute(['id' => $params['id']]);
@@ -336,7 +340,7 @@ final class MemberController
     /** Loads a membership and ends the request unless the caller manages its club. */
     private static function membershipForManager(array $user, string $membershipId): array
     {
-        $stmt = Database::connection()->prepare('SELECT id, club_id, user_id FROM memberships WHERE id = :id');
+        $stmt = Database::connection()->prepare("SELECT id, club_id, user_id FROM memberships WHERE id = :id AND role='athlete'");
         $stmt->execute(['id' => $membershipId]);
         $membership = $stmt->fetch();
 

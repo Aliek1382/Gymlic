@@ -201,8 +201,14 @@ final class InvitationController
             $stmt->execute(['code' => $code]);
             $invite = $stmt->fetch();
 
-            if ($invite === false || $invite['invited_role'] !== 'trainer' || $invite['club_id'] === null) {
+            if ($invite === false || !in_array($invite['invited_role'], ['trainer', 'reception'], true) || $invite['club_id'] === null) {
                 throw new \RuntimeException('invitation_not_found');
+            }
+            if ($invite['invited_role'] === 'reception') {
+                ClubStaffController::accept($pdo, $invite, $user);
+                $pdo->commit();
+                Response::ok(['ok' => true]);
+                return;
             }
             if ($user['account_type'] !== null && $user['account_type'] !== 'trainer') {
                 throw new \RuntimeException('account_type_mismatch');

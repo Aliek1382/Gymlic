@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 
 import { RoleGate } from "@/features/authentication/components/role-gate";
 import { useAuthContext } from "@/features/authentication/hooks/use-auth-context";
+import { ClubStaffPanel } from "./club-staff-panel";
 import { TrainerManagement } from "./trainer-management";
 
 export function TrainersPage() {
@@ -25,6 +26,7 @@ export function TrainersPage() {
         {clubId && (
           <TrainerManagement clubId={clubId} openAddOnMount={openAdd === "1"} />
         )}
+        {clubId && context?.activeMembership?.role === "owner" && <ClubStaffPanel clubId={clubId} />}
       </div>
     </RoleGate>
   );
