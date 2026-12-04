@@ -398,6 +398,12 @@ final class Migrations
             'check' => [['setting', 'migration.exercise-video-pilot']],
         ],
         [
+            'id' => 'exercise-guides-complete',
+            'file' => 'exercise-guides-complete-update.sql',
+            'title' => 'تصاویر آموزشی ۵۰ حرکت باقی‌مانده',
+            'check' => [['setting', 'migration.exercise-guides-complete']],
+        ],
+        [
             'id' => 'workout-plan-periods', 'file' => 'workout-plan-periods-update.sql',
             'title' => 'زمان‌بندی برنامهٔ تمرینی هفتگی و چهار‌هفته‌ای',
             'check' => [
