@@ -56,6 +56,8 @@ use Gymlic\Controllers\CoachExerciseMediaController;
 use Gymlic\Controllers\LibraryController;
 use Gymlic\Controllers\MemberController;
 use Gymlic\Controllers\ClubClassController;
+use Gymlic\Controllers\ClubStaffController;
+use Gymlic\Controllers\ClubExpenseController;
 use Gymlic\Controllers\MemberPaymentController;
 use Gymlic\Controllers\MessageController;
 use Gymlic\Controllers\TicketController;
@@ -175,6 +177,9 @@ $router->patch('/membership-plans/{id}', fn (array $p) => ClubController::update
 $router->delete('/membership-plans/{id}', fn (array $p) => ClubController::deleteMembershipPlan($p));
 
 $router->get('/clubs/{id}/classes', fn (array $p) => ClubClassController::today($p));
+$router->get('/clubs/{id}/bookable-classes', fn (array $p) => ClubClassController::available($p));
+$router->put('/clubs/{id}/classes/{session}/booking', fn (array $p) => ClubClassController::reserve($p, true));
+$router->delete('/clubs/{id}/classes/{session}/booking', fn (array $p) => ClubClassController::reserve($p, false));
 $router->get('/clubs/{id}/class-member-options', fn (array $p) => ClubClassController::members($p));
 $router->post('/clubs/{id}/classes', fn (array $p) => ClubClassController::create($p));
 $router->post('/clubs/{id}/classes/{session}/cancel', fn (array $p) => ClubClassController::cancel($p));
@@ -189,6 +194,9 @@ $router->patch('/memberships/{id}', fn (array $p) => MemberController::updateMem
 $router->delete('/memberships/{id}', fn (array $p) => MemberController::removeMember($p));
 $router->post('/invitations/{id}/revoke', fn (array $p) => MemberController::revokeInvite($p));
 
+$router->get('/clubs/{id}/staff', fn (array $p) => ClubStaffController::index($p));
+$router->post('/clubs/{id}/staff/invites', fn (array $p) => ClubStaffController::invite($p));
+$router->patch('/clubs/{id}/staff/{staff}', fn (array $p) => ClubStaffController::status($p));
 $router->get('/clubs/{id}/trainers', fn (array $p) => TrainerController::list($p));
 $router->get('/clubs/{id}/trainer-invites', fn (array $p) => TrainerController::listInvites($p));
 $router->post('/clubs/{id}/trainer-invites', fn (array $p) => TrainerController::createInvite($p));
@@ -349,6 +357,10 @@ $router->delete('/trainer/print-branding/logo', fn () => PrintBrandingController
 $router->get('/reports/financial-summary', fn () => ReportController::financialSummary());
 $router->get('/athletes/{id}/completed-plans', fn (array $p) => ReportController::completedPlans($p));
 
+$router->get('/clubs/{id}/expenses', fn (array $p) => ClubExpenseController::index($p));
+$router->post('/clubs/{id}/expenses', fn (array $p) => ClubExpenseController::save($p));
+$router->put('/clubs/{id}/expenses/{expense}', fn (array $p) => ClubExpenseController::save($p));
+$router->delete('/clubs/{id}/expenses/{expense}', fn (array $p) => ClubExpenseController::remove($p));
 $router->get('/clubs/{id}/revenue', fn (array $p) => RevenueController::list($p));
 $router->post('/clubs/{id}/revenue', fn (array $p) => RevenueController::create($p));
 $router->patch('/revenue/{id}', fn (array $p) => RevenueController::update($p));

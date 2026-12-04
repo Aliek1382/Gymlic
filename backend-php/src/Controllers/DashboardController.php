@@ -104,7 +104,7 @@ final class DashboardController
     {
         $user = Auth::requireUser();
         $clubId = $params['id'];
-        Acl::require(Acl::isClubMember($user['id'], $clubId));
+        Acl::require(Acl::managesClub($user['id'], $clubId));
 
         $pdo = Database::connection();
 

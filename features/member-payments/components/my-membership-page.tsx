@@ -1,5 +1,9 @@
 "use client";
 
+import Link from "next/link";
+
+import { MembershipPaymentConfirmation } from "./membership-payment-confirmation";
+
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, Loader2, Paperclip, Wallet, X } from "lucide-react";
@@ -139,6 +143,9 @@ function ClubSection({
           ) : (
             <Badge variant="secondary">بدون تاریخ انقضا</Badge>
           )}
+          <Button asChild size="sm" variant="outline">
+            <Link href={`/classes?club=${encodeURIComponent(club.club_id)}`}>کلاس‌های باشگاه</Link>
+          </Button>
         </div>
         <div className="space-y-1 px-6 text-sm text-muted-foreground">
           <p>
@@ -235,6 +242,7 @@ function ClubSection({
                   </TableCell>
                   <TableCell>
                     <Badge variant={STATUS_VARIANT[request.status]}>{STATUS_LABEL[request.status]}</Badge>
+                    <MembershipPaymentConfirmation payment={request} clubName={club.club_name} />
                     {request.status === "pending" && (
                       <div className="pt-2">
                         <CancelRequestButton

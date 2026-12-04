@@ -1,5 +1,7 @@
 "use client";
 
+import { MembershipPaymentConfirmation } from "./membership-payment-confirmation";
+
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -210,6 +212,7 @@ export function ClubMemberPaymentsPage() {
                         <PaymentRow
                           key={payment.id}
                           payment={payment}
+                        clubName={context?.activeMembership?.clubName ?? "باشگاه"}
                           clubId={clubId}
                           showActions={filter === "pending"}
                           highlighted={payment.id === linkedPaymentId}
@@ -229,11 +232,13 @@ export function ClubMemberPaymentsPage() {
 
 function PaymentRow({
   payment,
+  clubName,
   clubId,
   showActions,
   highlighted,
 }: {
   payment: ClubMemberPayment;
+  clubName: string;
   clubId: string;
   showActions: boolean;
   highlighted: boolean;
@@ -314,6 +319,7 @@ function PaymentRow({
       </TableCell>
       <TableCell>
         <Badge variant={STATUS_VARIANT[payment.status]}>{STATUS_LABEL[payment.status]}</Badge>
+        <MembershipPaymentConfirmation payment={payment} clubName={clubName} memberName={name} />
         {payment.review_note && <p className="mt-1 max-w-40 truncate text-xs text-muted-foreground">{payment.review_note}</p>}
       </TableCell>
       {showActions && (

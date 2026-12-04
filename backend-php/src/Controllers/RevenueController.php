@@ -24,7 +24,7 @@ final class RevenueController
     {
         $user = Auth::requireUser();
         $clubId = $params['id'];
-        Acl::require(Acl::isClubMember($user['id'], $clubId));
+        Acl::require(Acl::managesClub($user['id'], $clubId));
 
         $stmt = Database::connection()->prepare(
             'SELECT r.id, r.member_id, r.amount, r.category, r.occurred_at, r.note,

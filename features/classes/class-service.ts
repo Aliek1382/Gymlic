@@ -1,10 +1,10 @@
 import { queryOptions } from "@tanstack/react-query";
 
-import { api, fullName, putLatest } from "@/lib/api/client";
+import { api, fullName, putLatest, query } from "@/lib/api/client";
 
 export type ClassMember = { id: string; first_name: string | null; last_name: string | null };
 export type Participant = ClassMember & { attended: boolean | null };
-export type ClubClass = { id: string; title: string; starts_at: string; members: Participant[] };
+export type ClubClass = { id: string; title: string; starts_at: string; capacity?: number | null; members: Participant[] };
 export type AttendanceChange = { date: string; attended: boolean | null };
 
 export function classMemberName(member: ClassMember) {
@@ -14,7 +14,7 @@ export function classMemberName(member: ClassMember) {
 export function todayClassesOptions(clubId: string, date: string) {
   return queryOptions({
     queryKey: ["club-classes", clubId, date],
-    queryFn: () => api.get<{ date: string; items: ClubClass[] }>(`/clubs/${clubId}/classes`),
+    queryFn: () => api.get<{ date: string; booking_ready?: boolean; items: ClubClass[] }>(`/clubs/${clubId}/classes${query({ date })}`),
   });
 }
 

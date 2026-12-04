@@ -31,14 +31,14 @@ final class ClubClassController
         return $pdo;
     }
 
-    private static function roster(PDO $pdo, string $club): array
+    private static function roster(PDO $pdo, string $club, string $date): array
     {
         $stmt = $pdo->prepare("SELECT m.user_id AS id, p.first_name, p.last_name
             FROM memberships m JOIN profiles p ON p.id=m.user_id
             WHERE m.club_id=? AND m.role='athlete' AND m.status='active'
               AND (m.expires_at IS NULL OR DATE(m.expires_at)>=?)
             ORDER BY p.first_name,p.last_name,m.user_id");
-        $stmt->execute([$club, TrainingWeek::today()]);
+        $stmt->execute([$club, $date]);
         return $stmt->fetchAll();
     }
 
@@ -46,10 +46,13 @@ final class ClubClassController
     {
         $club = $params['id'];
         $pdo = self::authorize($club);
-        $date = TrainingWeek::today();
+        $date = self::day($_GET['date'] ?? TrainingWeek::today(), -30, 60);
+        $booking = Database::hasTable('club_class_booking_options');
+        $capacity = $booking ? 'b.capacity' : 'NULL';
+        $bookingJoin = $booking ? 'LEFT JOIN club_class_booking_options b ON b.session_id=s.id' : '';
         $stmt = $pdo->prepare("SELECT s.id,s.title,TIME_FORMAT(s.starts_at,'%H:%i') AS starts_at,
-            p.id AS member_id,p.first_name,p.last_name,a.attended
-            FROM club_class_sessions s
+            {$capacity} AS capacity, p.id AS member_id,p.first_name,p.last_name,a.attended
+            FROM club_class_sessions s {$bookingJoin}
             LEFT JOIN club_class_participants c ON c.session_id=s.id
             LEFT JOIN profiles p ON p.id=c.member_id
             LEFT JOIN class_attendance_logs a ON a.class_session_id=s.id AND a.member_id=p.id
@@ -59,7 +62,7 @@ final class ClubClassController
         $groups = [];
         foreach ($stmt->fetchAll() as $row) {
             $id = $row['id'];
-            $groups[$id] ??= ['id' => $id, 'title' => $row['title'], 'starts_at' => $row['starts_at'], 'members' => []];
+            $groups[$id] ??= ['id' => $id, 'title' => $row['title'], 'starts_at' => $row['starts_at'], 'capacity' => $row['capacity'] === null ? null : (int)$row['capacity'], 'members' => []];
             if ($row['member_id'] !== null) {
                 $groups[$id]['members'][] = [
                     'id' => $row['member_id'], 'first_name' => $row['first_name'], 'last_name' => $row['last_name'],
@@ -67,12 +70,12 @@ final class ClubClassController
                 ];
             }
         }
-        Response::ok(['date' => $date, 'items' => array_values($groups)]);
+        Response::ok(['date' => $date, 'booking_ready' => $booking, 'items' => array_values($groups)]);
     }
 
     public static function members(array $params): void
     {
-        Response::ok(['items' => self::roster(self::authorize($params['id']), $params['id'])]);
+        Response::ok(['items' => self::roster(self::authorize($params['id']), $params['id'], self::day($_GET['date'] ?? TrainingWeek::today(), 0, 60))]);
     }
 
     public static function create(array $params): void
@@ -82,16 +85,25 @@ final class ClubClassController
         $data = Validate::body();
         $title = is_string($data['title'] ?? null) ? trim($data['title']) : '';
         $time = $data['starts_at'] ?? null;
-        $date = TrainingWeek::today();
+        $date = self::day($data['date'] ?? null, 0, 60);
         $members = $data['members'] ?? null;
+        $capacity = $data['capacity'] ?? null;
         if ($title === '' || mb_strlen($title) > 100 || !is_string($time)
             || !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D', $time)
-            || ($data['date'] ?? null) !== $date
-            || !is_array($members) || !array_is_list($members) || count($members) < 1 || count($members) > 100) {
-            Response::error(422, 'invalid_class', 'نام، ساعت و بین ۱ تا ۱۰۰ عضو را برای کلاس امروز وارد کنید.');
+            || !is_array($members) || !array_is_list($members) || count($members) > 100
+            || ($capacity === null && $members === [])
+            || ($capacity !== null && (!is_int($capacity) || $capacity < max(1, count($members)) || $capacity > 100))) {
+            Response::error(422, 'invalid_class', 'نام، ساعت و فهرست اعضا یا ظرفیت رزرو را بررسی کنید. ظرفیت باید بین ۱ تا ۱۰۰ نفر باشد.');
             return;
         }
-        $allowed = array_fill_keys(array_column(self::roster($pdo, $club), 'id'), true);
+        if ($capacity !== null) {
+            self::requireBooking();
+            if (self::hasStarted($date, $time)) {
+                Response::error(422, 'class_started', 'برای رزرو، ساعت شروع باید در آینده باشد.');
+                return;
+            }
+        }
+        $allowed = array_fill_keys(array_column(self::roster($pdo, $club, $date), 'id'), true);
         $seen = [];
         foreach ($members as $id) {
             if (!is_string($id) || !isset($allowed[$id]) || isset($seen[$id])) {
@@ -106,6 +118,10 @@ final class ClubClassController
         try {
             $pdo->prepare('INSERT INTO club_class_sessions (id,club_id,title,class_date,starts_at) VALUES (?,?,?,?,?)')
                 ->execute([$id,$club,$title,$date,$time]);
+            if ($capacity !== null) {
+                $pdo->prepare('INSERT INTO club_class_booking_options (session_id,capacity) VALUES (?,?)')
+                    ->execute([$id, $capacity]);
+            }
             $stmt = $pdo->prepare('INSERT INTO club_class_participants (session_id,member_id) VALUES (?,?)');
             foreach ($members as $member) $stmt->execute([$id,$member]);
             $pdo->commit();
@@ -116,9 +132,129 @@ final class ClubClassController
         Response::ok(['id' => $id], 201);
     }
 
+    private static function day(mixed $date, int $from, int $to): string
+    {
+        $today = new \DateTimeImmutable(TrainingWeek::today());
+        if (!is_string($date) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date)
+            || !checkdate((int)substr($date, 5, 2), (int)substr($date, 8, 2), (int)substr($date, 0, 4))
+            || $date < $today->modify("{$from} days")->format('Y-m-d')
+            || $date > $today->modify("{$to} days")->format('Y-m-d')) {
+            Response::error(422, 'invalid_class_date', 'تاریخ در بازهٔ قابل انتخاب کلاس‌ها نیست.');
+            exit;
+        }
+        return $date;
+    }
+
+    private static function requireBooking(): void
+    {
+        if (!Database::hasTable('club_class_booking_options')) {
+            Response::error(503, 'migration_required', 'به‌روزرسانی دیتابیس رزرو کلاس لازم است.');
+            exit;
+        }
+    }
+
+    private static function hasStarted(string $date, string $time): bool
+    {
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('Asia/Tehran'));
+        return "{$date} " . substr($time, 0, 5) <= $now->format('Y-m-d H:i');
+    }
+
+    private static function athleteMembership(PDO $pdo, string $club, string $user): array
+    {
+        $stmt = $pdo->prepare("SELECT m.expires_at FROM memberships m JOIN clubs c ON c.id=m.club_id
+            WHERE m.club_id=? AND m.user_id=? AND m.role='athlete' AND m.status='active' AND c.status='active'");
+        $stmt->execute([$club, $user]);
+        $membership = $stmt->fetch();
+        Acl::require((bool)$membership, 'رزرو کلاس برای اعضای فعال همین باشگاه است.');
+        return $membership;
+    }
+
+    public static function available(array $params): void
+    {
+        $user = Auth::requireUser();
+        $pdo = Database::connection();
+        $membership = self::athleteMembership($pdo, $params['id'], $user['id']);
+        self::requireBooking();
+        $window = (new \DateTimeImmutable(TrainingWeek::today()))->modify('+60 days')->format('Y-m-d');
+        $stmt = $pdo->prepare("SELECT s.id,s.title,s.class_date,TIME_FORMAT(s.starts_at,'%H:%i') AS starts_at,
+            b.capacity,COUNT(p.member_id) AS booked,
+            MAX(CASE WHEN p.member_id=? THEN 1 ELSE 0 END) AS reserved,
+            s.cancelled_at IS NOT NULL AS cancelled
+            FROM club_class_booking_options b JOIN club_class_sessions s ON s.id=b.session_id
+            LEFT JOIN club_class_participants p ON p.session_id=s.id
+            WHERE s.club_id=? AND s.class_date BETWEEN ? AND ?
+            GROUP BY s.id,s.title,s.class_date,s.starts_at,b.capacity,s.cancelled_at
+            HAVING cancelled=0 OR reserved=1
+            ORDER BY s.class_date,s.starts_at,s.id");
+        $stmt->execute([$user['id'], $params['id'], TrainingWeek::today(), $window]);
+        $items = [];
+        foreach ($stmt as $row) {
+            $row['reserved'] = (bool)$row['reserved'];
+            $row['cancelled'] = (bool)$row['cancelled'];
+            $row['started'] = self::hasStarted($row['class_date'], $row['starts_at']);
+            if ($row['started'] && !$row['reserved']) continue;
+            $row['capacity'] = (int)$row['capacity'];
+            $row['booked'] = (int)$row['booked'];
+            $row['eligible'] = $membership['expires_at'] === null || $membership['expires_at'] >= $row['class_date'];
+            $items[] = $row;
+        }
+        Response::ok(['items' => $items]);
+    }
+
+    public static function reserve(array $params, bool $reserve): void
+    {
+        $user = Auth::requireUser();
+        $pdo = Database::connection();
+        self::requireBooking();
+        $pdo->beginTransaction();
+        try {
+            $membership = self::athleteMembership($pdo, $params['id'], $user['id']);
+            $session = self::lockedSession($pdo, $params);
+            if (!$session || self::hasStarted($session['class_date'], $session['starts_at'])) {
+                $pdo->rollBack();
+                Response::error(409, 'booking_closed', 'مهلت رزرو یا لغو این کلاس تمام شده است.');
+                return;
+            }
+            if ($reserve && $membership['expires_at'] !== null && $membership['expires_at'] < $session['class_date']) {
+                $pdo->rollBack();
+                Response::error(422, 'membership_expired', 'عضویت شما در تاریخ کلاس معتبر نیست.');
+                return;
+            }
+            $stmt = $pdo->prepare('SELECT capacity FROM club_class_booking_options WHERE session_id=?');
+            $stmt->execute([$session['id']]);
+            $capacity = $stmt->fetchColumn();
+            if ($capacity === false) {
+                $pdo->rollBack();
+                Response::error(409, 'booking_closed', 'رزرو آنلاین برای این کلاس فعال نیست.');
+                return;
+            }
+            $stmt = $pdo->prepare('SELECT member_id FROM club_class_participants WHERE session_id=? FOR UPDATE');
+            $stmt->execute([$session['id']]);
+            $participants = $stmt->fetchAll(PDO::FETCH_COLUMN);
+            $already = in_array($user['id'], $participants, true);
+            if ($reserve && !$already && count($participants) >= (int)$capacity) {
+                $pdo->rollBack();
+                Response::error(409, 'class_full', 'ظرفیت کلاس تکمیل شده است.');
+                return;
+            }
+            if (!$reserve && $already) {
+                $pdo->prepare('DELETE FROM club_class_participants WHERE session_id=? AND member_id=?')
+                    ->execute([$session['id'], $user['id']]);
+            } elseif ($reserve && !$already) {
+                $pdo->prepare('INSERT INTO club_class_participants (session_id,member_id) VALUES (?,?)')
+                    ->execute([$session['id'], $user['id']]);
+            }
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
+        Response::ok(['reserved' => $reserve]);
+    }
+
     private static function lockedSession(PDO $pdo, array $params): array|false
     {
-        $stmt = $pdo->prepare('SELECT id,class_date FROM club_class_sessions WHERE id=? AND club_id=? AND cancelled_at IS NULL FOR UPDATE');
+        $stmt = $pdo->prepare('SELECT id,class_date,starts_at FROM club_class_sessions WHERE id=? AND club_id=? AND cancelled_at IS NULL FOR UPDATE');
         $stmt->execute([$params['session'], $params['id']]);
         return $stmt->fetch();
     }
@@ -140,6 +276,15 @@ final class ClubClassController
                 $pdo->rollBack();
                 Response::error(422, 'class_unavailable', 'کلاس برای این تاریخ در دسترس نیست یا مهلت ثبت گذشته است.');
                 return;
+            }
+            if (Database::hasTable('club_class_booking_options')) {
+                $booking = $pdo->prepare('SELECT 1 FROM club_class_booking_options WHERE session_id=?');
+                $booking->execute([$session['id']]);
+                if ($booking->fetchColumn() && !self::hasStarted($session['class_date'], $session['starts_at'])) {
+                    $pdo->rollBack();
+                    Response::error(409, 'class_not_started', 'ثبت حضور از زمان شروع کلاس در دسترس است.');
+                    return;
+                }
             }
             $member = $pdo->prepare('SELECT 1 FROM club_class_participants WHERE session_id=? AND member_id=?');
             $member->execute([$session['id'],$params['member']]);
@@ -172,9 +317,9 @@ final class ClubClassController
             $session = self::lockedSession($pdo, $params);
             $stmt = $pdo->prepare('SELECT 1 FROM class_attendance_logs WHERE class_session_id=? LIMIT 1');
             $stmt->execute([$params['session']]);
-            if (!$session || $session['class_date'] !== TrainingWeek::today() || $stmt->fetchColumn()) {
+            if (!$session || $session['class_date'] < TrainingWeek::today() || $stmt->fetchColumn()) {
                 $pdo->rollBack();
-                Response::error(409, 'class_in_use', 'فقط کلاس امروز که ثبت حضور ندارد، قابل لغو است.');
+                Response::error(409, 'class_in_use', 'فقط کلاس امروز یا آینده که ثبت حضور ندارد، قابل لغو است.');
                 return;
             }
             $pdo->prepare('UPDATE club_class_sessions SET cancelled_at=NOW() WHERE id=?')->execute([$session['id']]);

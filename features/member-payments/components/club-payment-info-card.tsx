@@ -1,10 +1,13 @@
 "use client";
 
+import { useAuthContext } from "@/features/authentication/hooks/use-auth-context";
 import { PaymentAccountCard } from "@/features/finance/components/payment-account-card";
 import { getClubPaymentInfo, saveClubPaymentInfo } from "../services/member-payments-service";
 
-/** The card members send their membership fee to, for the club's owner and reception. */
+/** The card members send their membership fee to. */
 export function ClubPaymentInfoCard({ clubId }: { clubId: string }) {
+  const { data } = useAuthContext();
+  if (data?.activeMembership?.role !== "owner") return <p className="text-sm text-muted-foreground">تغییر حساب دریافت شهریه در اختیار مالک باشگاه است.</p>;
   return (
     <PaymentAccountCard
       title="دریافت شهریه از اعضا"
