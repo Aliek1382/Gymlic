@@ -1,3 +1,5 @@
+import type { CoachMediaSlot } from "../services/coach-exercise-media";
+
 export interface ExerciseSummary {
   id: string;
   name: string;
@@ -9,6 +11,7 @@ export interface ExerciseSummary {
   /** How-to image / video the admin set in the library (phase 8). */
   imageUrl: string | null;
   videoUrl: string | null;
+  coachMedia?: CoachMediaSlot[];
 }
 
 export interface ExercisePickerItem {

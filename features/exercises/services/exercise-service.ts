@@ -1,6 +1,8 @@
 import { api, type ListResponse } from "@/lib/api/client";
 import type { ExercisePickerItem, ExerciseSummary } from "../types/exercise-types";
 
+import type { CoachMediaSlot } from "./coach-exercise-media";
+
 interface ExerciseRow {
   id: string;
   name: string;
@@ -11,6 +13,7 @@ interface ExerciseRow {
   created_at: string;
   image_url?: string | null;
   video_url?: string | null;
+  coach_media?: CoachMediaSlot[];
 }
 
 export async function listExercises(): Promise<ExerciseSummary[]> {
@@ -26,6 +29,7 @@ export async function listExercises(): Promise<ExerciseSummary[]> {
     createdAt: row.created_at,
     imageUrl: row.image_url ?? null,
     videoUrl: row.video_url ?? null,
+    coachMedia: row.coach_media,
   }));
 }
 

@@ -392,6 +392,12 @@ final class Migrations
             'check' => [['setting', 'migration.exercise-guides-next-30']],
         ],
         [
+            'id' => 'coach-exercise-media',
+            'file' => 'coach-exercise-media-update.sql',
+            'title' => 'عکس و ویدئوی اختصاصی مربی برای حرکات',
+            'check' => [['table', 'coach_exercise_media']],
+        ],
+        [
             'id' => 'exercise-video-pilot',
             'file' => 'exercise-video-pilot-update.sql',
             'title' => 'کلیپ‌های آموزشی آزمایشی ۱۰ حرکت',

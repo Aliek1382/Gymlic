@@ -68,6 +68,7 @@ import { PlanPrintArea } from "./plan-print-area";
 import { PlanSections } from "./plan-sections";
 import { StructuredNutritionBuilder } from "./structured-nutrition-builder";
 import { StructuredWorkoutBuilder } from "./structured-workout-builder";
+import { TextWorkoutMediaEditor } from "./text-workout-media-editor";
 import { WorkoutScheduleFields } from "./workout-schedule-fields";
 import { currentWorkoutPlanId, WORKOUT_SCHEDULE_LABEL, workoutToday, type WorkoutSchedule } from "../utils/workout-period";
 import { NutritionDayBuilder } from "./nutrition-day-builder";
@@ -551,6 +552,8 @@ export function PlanBrowser({
                       {kind === "workout" && editTextMode === "manual" && <PlanFormatHint />}
                       {kind === "nutrition" && editTextMode === "manual" && <NutritionFormatHint />}
                     </div>
+                    {kind === "workout" && <TextWorkoutMediaEditor key={editingPlan.id}
+                      planId={editingPlan.id} description={editingPlan.description} />}
                   </>
                 )}
 

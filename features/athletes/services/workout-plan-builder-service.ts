@@ -1,6 +1,8 @@
 import { api, type ListResponse } from "@/lib/api/client";
 import type { WorkoutPlanDay, WorkoutPlanExerciseEntry } from "../types/workout-plan-builder-types";
 
+import type { CoachMediaSlot } from "@/features/exercises/services/coach-exercise-media";
+
 interface ExerciseRow {
   id: string;
   day_id: string;
@@ -20,6 +22,8 @@ interface ExerciseRow {
   exercise_instruction?: string | null;
   image_url?: string | null;
   video_url?: string | null;
+  coach_media?: CoachMediaSlot[];
+  coach_media_here?: CoachMediaSlot[];
 }
 
 interface DayRow {
@@ -50,6 +54,8 @@ function toExercise(row: ExerciseRow): WorkoutPlanExerciseEntry {
     instruction: row.exercise_instruction ?? null,
     imageUrl: row.image_url ?? null,
     videoUrl: row.video_url ?? null,
+    coachMedia: row.coach_media,
+    coachMediaHere: row.coach_media_here,
   };
 }
 

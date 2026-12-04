@@ -10,6 +10,7 @@
 import { toAsciiDigits, toPersianDigits } from "@/lib/persian";
 import { isHeadingLine } from "./workout-plan-text";
 import { splitWeekdayHeading } from "./workout-plan-weekday";
+import type { CoachMediaSlot } from "@/features/exercises/services/coach-exercise-media";
 import type { WorkoutPlanDay } from "../types/workout-plan-builder-types";
 
 export type PlanTechnique = "normal" | "superset" | "triset" | "dropset";
@@ -51,6 +52,7 @@ export interface ParsedExerciseRow {
   customTechnique?: { name: string; description: string | null } | null;
   // The exercise's how-to image / video from the library (structured plans only).
   instruction?: string | null;
+  coachGuide?: { dayId: string; slots: CoachMediaSlot[] };
   media?: { imageUrl: string | null; videoUrl: string | null } | null;
 }
 
@@ -432,6 +434,7 @@ export function structuredDaysToSections(days: WorkoutPlanDay[]): ParsedSection[
             ? { name: exercise.techniqueName, description: exercise.techniqueDescription }
             : null,
           instruction: exercise.instruction,
+          coachGuide: exercise.coachMedia?.length ? { dayId: day.id, slots: exercise.coachMedia } : undefined,
           media:
             exercise.imageUrl || exercise.videoUrl
               ? { imageUrl: exercise.imageUrl ?? null, videoUrl: exercise.videoUrl ?? null }

@@ -1,6 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { CoachMediaEditor } from "@/features/exercises/components/coach-media-editor";
+import { planGuidePath } from "@/features/exercises/services/coach-exercise-media";
 import { Copy, Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -27,7 +30,7 @@ import { TechniquePicker } from "@/features/techniques";
 import { getMuscleGroupBadgeVariant } from "@/features/exercises/utils/muscle-group-color";
 import type { ExercisePickerItem } from "@/features/exercises/types/exercise-types";
 import { useWorkoutPlanDayActions } from "../hooks/use-workout-plan-day-actions";
-import { useWorkoutPlanDays } from "../hooks/use-workout-plan-days";
+import { useWorkoutPlanDays, workoutPlanDaysKey } from "../hooks/use-workout-plan-days";
 import { useWorkoutPlanExerciseActions } from "../hooks/use-workout-plan-exercise-actions";
 import { useWorkoutPlanWeekCopy } from "../hooks/use-workout-plan-week-copy";
 import type { WorkoutPlanDay, WorkoutPlanExerciseEntry } from "../types/workout-plan-builder-types";
@@ -98,6 +101,7 @@ function ExerciseRow({
   exercise: WorkoutPlanExerciseEntry;
 }) {
   const { updateExercise, removeExercise } = useWorkoutPlanExerciseActions(assignmentId);
+  const queryClient = useQueryClient();
 
   const [sets, setSets] = useState(exercise.sets !== null ? String(exercise.sets) : "");
   const [reps, setReps] = useState(exercise.reps ?? "");
@@ -228,6 +232,9 @@ function ExerciseRow({
           />
         </LabeledField>
       </div>
+      <CoachMediaEditor name={exercise.exerciseName} path={planGuidePath(assignmentId, dayId, exercise.id)}
+        slots={exercise.coachMediaHere ?? []}
+        onChange={() => { void queryClient.invalidateQueries({ queryKey: workoutPlanDaysKey(assignmentId) }); }} />
     </div>
   );
 }
