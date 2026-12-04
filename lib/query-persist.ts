@@ -22,6 +22,7 @@ import {
 import { workoutToday } from "@/features/athletes/utils/workout-period";
 import { isMessageQuery, limitOfflineMessages } from "@/features/messages/services/offline-messages";
 import { isNetworkError } from "@/lib/api/api-error";
+import { isAndroidApp } from "@/lib/native-session";
 import { setLastSyncedAt } from "@/lib/sync-status";
 import { isViewAsTab } from "@/lib/view-as";
 
@@ -41,7 +42,7 @@ interface Snapshot {
 }
 
 function available(): boolean {
-  return typeof window !== "undefined" && typeof indexedDB !== "undefined";
+  return typeof window !== "undefined" && typeof indexedDB !== "undefined" && !isAndroidApp();
 }
 
 function readToken(): string | null {

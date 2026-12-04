@@ -17,3 +17,6 @@
 
 # PowerShell helper run by deploy.bat on Windows.
 *.ps1     text eol=crlf
+
+# Run by the Gradle wrapper shell on Android build machines.
+/android/gradlew text eol=lf

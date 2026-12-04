@@ -113,7 +113,10 @@ ErrorLog::register();
 
 // --- CORS -------------------------------------------------------------
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-if (in_array($origin, $config['cors_origins'], true) || in_array('*', $config['cors_origins'], true)) {
+// Capacitor serves packaged assets from this local origin. Normal bearer
+// authentication still applies to every private API request.
+$allowedOrigins = [...$config['cors_origins'], 'https://android.gymlic-panel.ir'];
+if (in_array($origin, $allowedOrigins, true) || in_array('*', $allowedOrigins, true)) {
     header('Access-Control-Allow-Origin: ' . $origin);
     header('Vary: Origin');
 }
