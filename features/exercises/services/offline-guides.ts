@@ -3,7 +3,7 @@ const MAX_IMAGE_BYTES = 256 * 1024;
 
 /** The built-in public WebP collection is small and served by the frontend. */
 export function publicGuidePath(url: string | null | undefined): string | null {
-  return url && /^\/exercise-guides\/(?:20|30)-v1\/[a-z0-9-]+\.webp$/.test(url) ? url : null;
+  return url && /^\/exercise-guides\/(?:20|30|50)-v1\/[a-z0-9-]+\.webp$/.test(url) ? url : null;
 }
 
 export function guideCreditsPath(imageUrl: string | null | undefined) {
