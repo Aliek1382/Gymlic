@@ -156,7 +156,7 @@ async function shellResponse(request, url) {
   } catch {
     if (cached) return cached;
     if (isNavigation) {
-      if (/^\/exercise-guides\/(?:20|30)-v1\/credits\.html$/.test(url.pathname)) {
+      if (/^\/exercise-guides\/(?:20|30|50)-v1\/credits\.html$/.test(url.pathname)) {
         const credits = await caches.match(url.pathname, { cacheName: GUIDE_CACHE });
         if (credits) return credits;
       }
@@ -186,7 +186,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   if ((request.destination === "image" && !url.search &&
-      /^\/exercise-guides\/(?:20|30)-v1\/[a-z0-9-]+\.webp$/.test(url.pathname))) {
+      /^\/exercise-guides\/(?:20|30|50)-v1\/[a-z0-9-]+\.webp$/.test(url.pathname))) {
     event.respondWith(caches.match(request, { cacheName: GUIDE_CACHE }).then(cached => cached || fetch(request)));
     return;
   }
