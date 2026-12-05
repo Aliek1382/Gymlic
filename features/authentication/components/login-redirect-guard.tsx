@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { loginDestination } from "../utils-login-destination";
 
 import { useAuthContext } from "../hooks/use-auth-context";
 
@@ -14,7 +15,7 @@ export function LoginRedirectGuard() {
   const { data: context, isPending } = useAuthContext();
 
   useEffect(() => {
-    if (!isPending && context) router.replace("/dashboard");
+    if (!isPending && context) router.replace(loginDestination());
   }, [context, isPending, router]);
 
   return null;

@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProfile } from "@/features/authentication";
@@ -53,6 +55,9 @@ export function SettingsView() {
       <PasswordForm />
       {profile.data.accountType === "trainer" && <TrainerDataExportCard />}
       <SignOutSection />
+      <Link href="/account-deletion/" prefetch={false} className="inline-flex min-h-11 items-center text-sm text-destructive underline">
+        درخواست حذف حساب
+      </Link>
     </div>
   );
 }

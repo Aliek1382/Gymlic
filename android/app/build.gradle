@@ -1,5 +1,19 @@
 apply plugin: 'com.android.application'
 
+def releaseSigning = [
+    storeFile: providers.environmentVariable("GYMLIC_ANDROID_KEYSTORE").orNull,
+    storePassword: providers.environmentVariable("GYMLIC_ANDROID_STORE_PASSWORD").orNull,
+    keyAlias: providers.environmentVariable("GYMLIC_ANDROID_KEY_ALIAS").orNull,
+    keyPassword: providers.environmentVariable("GYMLIC_ANDROID_KEY_PASSWORD").orNull,
+]
+def signedRelease = releaseSigning.values().every { it?.trim() }
+if (!signedRelease && releaseSigning.values().any { it != null }) {
+    throw new GradleException("Set all four GYMLIC_ANDROID signing environment variables, or clear them for an unsigned build.")
+}
+if (signedRelease && !rootProject.file(releaseSigning.storeFile).isFile()) {
+    throw new GradleException("The GYMLIC_ANDROID_KEYSTORE file was not found. Use an absolute path.")
+}
+
 android {
     namespace = "ir.gymlic.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +21,8 @@ android {
         applicationId "ir.gymlic.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 7
-        versionName "1.4.1"
+        versionCode 8
+        versionName "1.5.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,6 +30,17 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (signedRelease) {
+            gymlicStore {
+                storeFile rootProject.file(releaseSigning.storeFile)
+                storePassword releaseSigning.storePassword
+                keyAlias releaseSigning.keyAlias
+                keyPassword releaseSigning.keyPassword
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix ".debug"
@@ -24,6 +49,7 @@ android {
             resValue "string", "title_activity_main", "جیم‌لیک آزمایشی"
         }
         release {
+            if (signedRelease) signingConfig signingConfigs.getByName("gymlicStore")
             resValue "string", "app_name", "جیم‌لیک"
             resValue "string", "title_activity_main", "جیم‌لیک"
             minifyEnabled false

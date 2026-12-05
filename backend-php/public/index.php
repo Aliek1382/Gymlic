@@ -566,6 +566,9 @@ $router->get('/notifications/{id}/destination', fn (array $p) => NotificationCon
 $router->post('/notifications/{id}/read', fn (array $p) => NotificationController::markRead($p));
 $router->post('/notifications/read-all', fn () => NotificationController::markAllRead());
 $router->post('/admin/notifications/broadcast', fn () => NotificationController::broadcast());
+$router->get('/account-deletion', fn () => SupportController::accountDeletionStatus());
+$router->post('/account-deletion', fn () => SupportController::requestAccountDeletion());
+
 $router->get('/support', fn () => SupportController::listMine());
 $router->post('/support', fn () => SupportController::create());
 $router->get('/support/{id}', fn (array $p) => SupportController::get($p));
