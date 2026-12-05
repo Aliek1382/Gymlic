@@ -28,6 +28,7 @@ final class SupportController
     public const STATUSES = ['open', 'answered', 'closed'];
     private const MAX_SUBJECT = 255;
     private const MAX_BODY = 3000;
+    private const DELETION_SUBJECT = "درخواست حذف حساب و داده‌ها";
 
     public static function ready(): bool
     {
@@ -75,10 +76,66 @@ final class SupportController
             return;
         }
 
+        self::openTicket($user, $category, $subject, $body);
+    }
+
+    public static function accountDeletionStatus(): void
+    {
+        $user = Auth::requireUser();
+        if (!self::requireReady()) {
+            return;
+        }
+        Response::ok(['request' => self::pendingDeletion(Database::connection(), $user['id'])]);
+    }
+
+    public static function requestAccountDeletion(): void
+    {
+        $user = Auth::requireUser();
+        if (!self::requireReady()) {
+            return;
+        }
+        if ((Validate::body()['confirmed'] ?? null) !== true) {
+            Response::error(400, 'confirmation_required', 'درخواست حذف حساب را تأیید کنید.');
+            return;
+        }
+        self::openTicket(
+            $user, 'account', self::DELETION_SUBJECT,
+            'صاحب این حساب درخواست حذف حساب و داده‌های وابسته را از صفحهٔ حذف حساب ثبت کرده است.',
+            true
+        );
+    }
+
+    private static function pendingDeletion(PDO $pdo, string $userId): ?array
+    {
+        $stmt = $pdo->prepare(
+            "SELECT id, ticket_number FROM support_tickets
+             WHERE user_id = :user_id AND category = 'account' AND subject = :subject AND status <> 'closed'
+             ORDER BY created_at DESC LIMIT 1"
+        );
+        $stmt->execute(['user_id' => $userId, 'subject' => self::DELETION_SUBJECT]);
+        $row = $stmt->fetch();
+        return $row === false ? null : ['id' => $row['id'], 'ticket_number' => (int) $row['ticket_number']];
+    }
+
+    private static function openTicket(
+        array $user, string $category, string $subject, string $body, bool $deletion = false
+    ): void {
         $pdo = Database::connection();
         $id = Uuid::v4();
         $pdo->beginTransaction();
         try {
+            if ($deletion) {
+                // A retry or a second tab must return the same pending request.
+                $lock = $pdo->prepare('SELECT id FROM profiles WHERE id = :id FOR UPDATE');
+                $lock->execute(['id' => $user['id']]);
+                $existing = self::pendingDeletion($pdo, $user['id']);
+                if ($existing !== null) {
+                    $pdo->commit();
+                    Response::ok($existing);
+                    return;
+                }
+            }
+
             $pdo->prepare(
                 'INSERT INTO support_tickets (id, user_id, category, subject) VALUES (:id, :user_id, :category, :subject)'
             )->execute(['id' => $id, 'user_id' => $user['id'], 'category' => $category, 'subject' => $subject]);
@@ -101,7 +158,9 @@ final class SupportController
             throw $e;
         }
 
-        TelegramAlerts::support('new', $user, ['id' => $id, 'number' => $number, 'category' => $category, 'subject' => $subject], $body);
+        if (!$deletion) {
+            TelegramAlerts::support('new', $user, ['id' => $id, 'number' => $number, 'category' => $category, 'subject' => $subject], $body);
+        }
 
         Response::ok(['id' => $id, 'ticket_number' => $number], 201);
     }

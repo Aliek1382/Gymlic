@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { loginDestination } from "../utils-login-destination";
 import { useForm, type Resolver } from "react-hook-form";
 import { KeyRound, Loader2, Lock, Mail, MessageSquareText, User } from "lucide-react";
 import { toast } from "sonner";
@@ -91,7 +92,7 @@ function LoginPanel({ onSwitchToSignUp }: { onSwitchToSignUp: () => void }) {
         setChallenge(twoFactor);
         return;
       }
-      router.push("/dashboard");
+      router.push(loginDestination());
       router.refresh();
     } catch (error) {
       toast.error(getErrorMessage(error, "ورود با خطا مواجه شد."));
@@ -191,7 +192,7 @@ function TwoFactorStep({ challenge, onBack }: { challenge: TwoFactorChallenge; o
     if (!code.trim()) return;
     try {
       await verify.mutateAsync({ challengeId: challenge.challengeId, code });
-      router.push("/dashboard");
+      router.push(loginDestination());
       router.refresh();
     } catch (error) {
       toast.error(getErrorMessage(error, "کد درست نیست."));
