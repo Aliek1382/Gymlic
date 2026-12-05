@@ -1,12 +1,17 @@
+import dynamic from "next/dynamic";
 import type { LucideIcon } from "lucide-react";
 
 import { Card, CardTitle } from "@/components/ui/card";
 import { formatPersianDate } from "@/lib/persian";
-import { PlanSections } from "@/features/athletes";
-import type { PlanKind } from "@/features/athletes";
+import type { PlanKind } from "@/features/athletes/types/athlete-types";
 import { LockedPlanCard } from "@/features/invoices/components/locked-plan-card";
 import { EmptyState } from "../shared/empty-state";
 import type { AthletePlanSummary } from "../../types/dashboard-types";
+
+const PlanSections = dynamic(
+  () => import("@/features/athletes/components/plan-sections").then(m => m.PlanSections),
+  { ssr: false, loading: () => <div className="min-h-12" aria-hidden /> }
+);
 
 export function PlanSummaryCard({
   title,

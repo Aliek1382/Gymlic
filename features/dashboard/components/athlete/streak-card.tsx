@@ -6,12 +6,9 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toPersianDigits } from "@/lib/persian";
-import {
-  STREAK_MIN_SESSIONS,
-  computeWeekStreak,
-  useTrainingHistory,
-} from "@/features/athletes";
+import { useTrainingHistory } from "@/features/athletes/hooks/use-training-history";
 import { useWeeklyWorkout } from "@/features/athletes/hooks/use-weekly-workout";
+import { STREAK_MIN_SESSIONS, computeWeekStreak } from "@/features/athletes/utils/streak";
 import type { AthletePlanSummary } from "../../types/dashboard-types";
 
 // Matches the window the trainer's per-athlete calendar and the athlete's own

@@ -2,29 +2,36 @@
 
 import { hasQueryError, isNetworkError } from "@/lib/api/api-error";
 import { Apple, Dumbbell, PauseCircle } from "lucide-react";
+import type { UseQueryResult } from "@tanstack/react-query";
 
-import { CoachMessageCard } from "@/features/messages";
-import { ProgressDashboardWidget } from "@/features/progress";
+import dynamic from "next/dynamic";
+import { CoachMessageCard } from "@/features/messages/components/coach-message-card";
 import { useFeatureCheck } from "@/features/site-settings";
-import { useAthleteDashboard } from "../../hooks/use-athlete-dashboard";
+import type { AthleteDashboardData } from "../../types/dashboard-types";
 import { WelcomeSection } from "../shared/welcome-section";
 import { DashboardSkeleton } from "../shared/dashboard-skeleton";
 import { ErrorState } from "../shared/error-state";
 import { PlanSummaryCard } from "./plan-summary-card";
 import { StreakCard } from "./streak-card";
 
+const ProgressDashboardWidget = dynamic(
+  () => import("@/features/progress/components/progress-dashboard-widget").then(m => m.ProgressDashboardWidget),
+  { ssr: false, loading: () => <div className="min-h-40" aria-hidden /> }
+);
+
 export function AthleteDashboard({
   athleteId,
   athleteName,
   trainerName,
   trainerVerified = false,
+  dashboard,
 }: {
   athleteId: string;
   athleteName: string;
   trainerName: string | null;
   trainerVerified?: boolean;
+  dashboard: UseQueryResult<AthleteDashboardData>;
 }) {
-  const dashboard = useAthleteDashboard(athleteId);
   const isEnabled = useFeatureCheck();
 
   if (dashboard.isLoading) {

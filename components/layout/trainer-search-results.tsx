@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from "react";
 import { Dumbbell, Users } from "lucide-react";
 
-import { useAthletes } from "@/features/athletes";
+import { useAthletes } from "@/features/athletes/hooks/use-athletes";
 import { useExercises } from "@/features/exercises";
 import { SearchResultGroup, type SearchResultItem } from "./search-result-group";
 

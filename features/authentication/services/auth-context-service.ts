@@ -1,4 +1,4 @@
-import { ApiError, api, fullName } from "@/lib/api/client";
+import { ApiError, api, fullName, getToken } from "@/lib/api/client";
 import type { TierKey } from "@/features/site-settings/services/site-settings-service";
 import type { FeatureKey } from "@/features/site-settings/constants";
 import type {
@@ -129,6 +129,7 @@ interface MeResponse {
  * This was four separate queries against Supabase; the API answers it in one.
  */
 export async function getAuthContext(): Promise<AuthContext | null> {
+  if (!getToken()) return null;
   let data: MeResponse;
   try {
     data = await api.get<MeResponse>("/auth/me");

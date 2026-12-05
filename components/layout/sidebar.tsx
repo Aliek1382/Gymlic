@@ -27,6 +27,7 @@ import type { AccountType } from "@/types/database.types";
 import { SitePageLinks } from "@/features/site-pages/components/site-page-links";
 
 function isItemActive(pathname: string, item: SidebarNavItem) {
+  if (pathname === "/") return item.href === "/dashboard";
   return pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
 
@@ -46,6 +47,8 @@ function NavLink({
   const link = (
     <Link
       href={item.href}
+      prefetch={false}
+      aria-current={isItemActive(pathname, item) ? "page" : undefined}
       onClick={onNavigate}
       className={cn(
         "flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors",

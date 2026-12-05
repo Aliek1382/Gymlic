@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Clock, Construction, ShieldAlert } from "lucide-react";
 
 import { CoachOfflinePreparation } from "@/components/pwa/coach-offline-preparation";
-import { AthleteOfflinePreparation } from "@/components/pwa/athlete-offline-preparation";
-import { InboxClassesOfflinePreparation } from "@/components/pwa/inbox-classes-offline-preparation";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { RouteLoading } from "@/components/layout/route-loading";
 import { ROLE_LABEL } from "@/components/layout/sidebar-nav";
@@ -17,6 +16,9 @@ import { useSignOut } from "@/features/authentication/hooks/use-sign-out";
 import { Button } from "@/components/ui/button";
 import { isAndroidApp } from "@/lib/native-session";
 
+const AthleteOfflinePreparation = dynamic(() => import("@/components/pwa/athlete-offline-preparation").then(m => m.AthleteOfflinePreparation), { ssr: false });
+const InboxClassesOfflinePreparation = dynamic(() => import("@/components/pwa/inbox-classes-offline-preparation").then(m => m.InboxClassesOfflinePreparation), { ssr: false });
+
 export default function DashboardLayout({
   children,
 }: {
@@ -26,6 +28,14 @@ export default function DashboardLayout({
   const { data: context, isPending, isError } = useAuthContext();
   const { maintenance } = usePublicSettings();
   const signOut = useSignOut();
+  const [prepareOffline, setPrepareOffline] = useState(false);
+
+  useEffect(() => {
+    if (!context?.userId || isAndroidApp()) return;
+    // Let the active screen request its data before warming other routes.
+    const timer = window.setTimeout(() => setPrepareOffline(true), 2500);
+    return () => window.clearTimeout(timer);
+  }, [context?.userId]);
 
   // The Redirect Rules used to run in a Server Component, before any HTML was
   // sent. Under `output: "export"` the shell is already in the browser by the
@@ -158,10 +168,10 @@ export default function DashboardLayout({
       avatarUrl={context.avatarUrl}
       userId={context.userId}
     >
-      {context.accountType === "athlete" && <AthleteOfflinePreparation athleteId={context.userId} />}
+      {prepareOffline && context.accountType === "athlete" && <AthleteOfflinePreparation athleteId={context.userId} />}
       {context.accountType === "trainer" && <CoachOfflinePreparation />}
-      {(context.accountType === "athlete" || context.accountType === "trainer") && <InboxClassesOfflinePreparation />}
-      {context.accountType === "club" && context.activeMembership &&
+      {prepareOffline && (context.accountType === "athlete" || context.accountType === "trainer") && <InboxClassesOfflinePreparation />}
+      {prepareOffline && context.accountType === "club" && context.activeMembership &&
         (context.activeMembership.role === "owner" || context.activeMembership.role === "reception") && (
           <InboxClassesOfflinePreparation clubId={context.activeMembership.clubId} />
         )}
