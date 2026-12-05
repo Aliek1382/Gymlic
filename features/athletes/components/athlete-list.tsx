@@ -19,7 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatPersianDate, toPersianDigits } from "@/lib/persian";
-import { athleteInviteUrl } from "@/lib/invite-share";
+import { inviteUrl } from "@/lib/invite-share";
 import { EmptyState } from "@/features/dashboard/components/shared/empty-state";
 import { TableCardSkeleton } from "@/features/dashboard/components/shared/dashboard-skeleton";
 import { ATHLETE_SORT_LABEL, type AthleteSortOrder } from "../constants/athletes";
@@ -272,7 +272,7 @@ export function AthleteList() {
                         variant="outline"
                         onClick={async () => {
                           try {
-                            await navigator.clipboard.writeText(athleteInviteUrl(invite.code));
+                            await navigator.clipboard.writeText(inviteUrl(invite.code));
                             toast.success("لینک دعوت کپی شد.");
                           } catch {
                             toast.error("کپی انجام نشد. از دکمه‌های اشتراک‌گذاری استفاده کنید.");
@@ -284,7 +284,7 @@ export function AthleteList() {
                       </Button>
                       {canShare && (
                         <InviteShareButtons
-                          link={athleteInviteUrl(invite.code)}
+                          link={inviteUrl(invite.code)}
                           phone={invite.phone}
                         />
                       )}

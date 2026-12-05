@@ -1,5 +1,6 @@
 "use client";
 
+import { inviteUrl } from "@/lib/invite-share";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -52,7 +53,7 @@ export function AddTrainerDialog({
         lastName: values.lastName,
         phone: values.phone ? values.phone : null,
       });
-      setInviteLink(`${window.location.origin}/join/${code}`);
+      setInviteLink(inviteUrl(code));
       setInvitedPhone(values.phone ? values.phone : null);
     } catch (error) {
       showPlanLimitError(error, "دعوت مربی با خطا مواجه شد.", { href: "/finance", navigate: router.push });

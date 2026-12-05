@@ -8,7 +8,6 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { getErrorMessage } from "@/lib/get-error-message";
-import { isAndroidApp } from "@/lib/native-session";
 import { useChooseRole } from "../hooks/use-choose-role";
 import { ROLE_OPTIONS } from "../constants/auth";
 import { useAuthContext } from "../hooks/use-auth-context";
@@ -47,7 +46,7 @@ export function RoleSelector() {
     if (!selected) return;
     try {
       await chooseRole.mutateAsync(selected);
-      if (selected === "club" && !isAndroidApp()) router.push("/create-club");
+      if (selected === "club") router.push("/create-club");
       else if (selected === "athlete") router.push("/invitation");
       else router.push("/dashboard");
       router.refresh();

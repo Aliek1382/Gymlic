@@ -3,9 +3,11 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { inviteUrl } from "@/lib/invite-share";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { InviteShareButtons } from "@/components/ui/invite-share-buttons";
 import { Input } from "@/components/ui/input";
 import { api, fullName } from "@/lib/api/client";
 import { getErrorMessage } from "@/lib/get-error-message";
@@ -21,6 +23,7 @@ export function ClubStaffPanel({ clubId }: { clubId: string }) {
   const key = ["club-staff", clubId];
   const list = useQuery({ queryKey: key, queryFn: () => api.get<StaffList>(path), meta: { persist: false } });
   const [name, setName] = useState("");
+  const [sharingId, setSharingId] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ title: string; action: () => Promise<unknown> } | null>(null);
   const viewOnly = isViewAsTab();
   const invite = useMutation({
@@ -65,16 +68,25 @@ export function ClubStaffPanel({ clubId }: { clubId: string }) {
       {!viewOnly && <div className="flex flex-wrap gap-2">
         <Button type="button" size="sm" variant="outline" onClick={async () => {
           try {
-            await navigator.clipboard.writeText(`${window.location.origin}/join/${encodeURIComponent(row.code)}`);
+            await navigator.clipboard.writeText(inviteUrl(row.code));
             toast.success("لینک دعوت کپی شد.");
           } catch {
-            toast.error("کپی لینک انجام نشد.");
+            setSharingId(row.id);
           }
         }}>کپی لینک دعوت</Button>
+        <Button type="button" size="sm" variant="outline" aria-expanded={sharingId === row.id}
+          onClick={() => setSharingId(id => id === row.id ? null : row.id)}>
+          اشتراک لینک
+        </Button>
         <Button type="button" size="sm" variant="ghost" onClick={() => setConfirm({
           title: `لغو دعوت ${row.first_name}`,
           action: () => api.post(`/invitations/${row.id}/revoke`),
         })}>لغو دعوت</Button>
+      </div>}
+      {!viewOnly && sharingId === row.id && <div className="w-full space-y-2">
+        <Input aria-label="لینک دعوت پذیرش" readOnly dir="ltr" value={inviteUrl(row.code)}
+          onFocus={event => event.currentTarget.select()} />
+        <InviteShareButtons link={inviteUrl(row.code)} />
       </div>}
     </div>)}
     {list.isSuccess && !list.data.members.length && !list.data.invites.length &&
