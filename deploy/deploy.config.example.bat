@@ -27,3 +27,7 @@ set "REMOTE_API=/domains/api.gymlic-panel.ir/public_html"
 rem Baked into the frontend bundle at build time, and used by deploy.bat to
 rem tell you which /health to check afterwards.
 set "API_URL=https://api.gymlic-panel.ir"
+
+rem Android App Links only. Keep the required fingerprints on subsequent web deployments.
+rem set "GYMLIC_ANDROID_RELEASE_SHA256="
+rem set "GYMLIC_ANDROID_DEBUG_SHA256="

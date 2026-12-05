@@ -6,12 +6,30 @@
 // cmd.exe has no cp. The documented deploy path is Windows, so the copy has to
 // run the same on both -- and a build that quietly finishes without .htaccess
 // would ship a site whose invite links all 404.
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 // npm runs scripts from the directory holding package.json, so these are
 // relative to the project root.
 for (const name of [".htaccess", "serve.json"]) {
   copyFileSync(`deploy/${name}`, `out/${name}`);
+}
+
+const androidAssociation = [
+  ["ir.gymlic.app", process.env.GYMLIC_ANDROID_RELEASE_SHA256],
+  ["ir.gymlic.app.debug", process.env.GYMLIC_ANDROID_DEBUG_SHA256],
+].filter(([, fingerprints]) => fingerprints).map(([packageName, fingerprints]) => {
+  const hashes = fingerprints.split(",").map(value => value.trim().toUpperCase());
+  if (hashes.some(hash => !/^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(hash))) {
+    throw new Error(`Invalid Android App Links SHA-256 certificate fingerprint for ${packageName}`);
+  }
+  return {
+    relation: ["delegate_permission/common.handle_all_urls"],
+    target: { namespace: "android_app", package_name: packageName, sha256_cert_fingerprints: [...new Set(hashes)] },
+  };
+});
+if (androidAssociation.length) {
+  mkdirSync("out/.well-known", { recursive: true });
+  writeFileSync("out/.well-known/assetlinks.json", JSON.stringify(androidAssociation, null, 2) + "\n");
 }
 
 // Only static app shells. API URLs and account data never enter this manifest.

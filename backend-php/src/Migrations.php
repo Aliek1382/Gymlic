@@ -440,6 +440,12 @@ final class Migrations
             'title' => 'ثبت هزینه‌ها و گزارش گردش مالی باشگاه',
             'check' => [['table', 'club_expenses']],
         ],
+        [
+            'id' => 'android-push-devices',
+            'file' => 'android-push-devices-update.sql',
+            'title' => 'اعلان بومی دستگاه‌های اندروید',
+            'check' => [['table', 'android_push_devices']],
+        ],
     ];
 
     /**

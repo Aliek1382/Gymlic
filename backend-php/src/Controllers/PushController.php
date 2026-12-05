@@ -169,7 +169,7 @@ final class PushController
                 return false;
             }
 
-            self::sendToUser($row['recipient_id'], (string) $row['title'], (string) ($row['body'] ?? ''), $row['link'] ?: '/notifications');
+            self::sendToUser($row['recipient_id'], (string) $row['title'], (string) ($row['body'] ?? ''), $row['link'] ?: '/notifications', $id);
             return true;
         } catch (\Throwable $e) {
             error_log('push: ' . $e->getMessage());
@@ -182,15 +182,16 @@ final class PushController
      * services accepted. Never throws: a broken push must not break the caller
      * (a cron run, or the notification that triggered it).
      */
-    public static function sendToUser(string $userId, string $title, string $body, string $url): int
+    public static function sendToUser(string $userId, string $title, string $body, string $url, ?string $notificationId = null): int
     {
+        $sent = $notificationId === null ? 0 : AndroidPushController::sendToUser($userId, $notificationId);
         try {
             $pdo = Database::connection();
             $stmt = $pdo->prepare('SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = :user_id');
             $stmt->execute(['user_id' => $userId]);
             $subscriptions = $stmt->fetchAll();
             if ($subscriptions === []) {
-                return 0;
+                return $sent;
             }
 
             $payload = json_encode(
@@ -200,7 +201,6 @@ final class PushController
             $subject = self::subject();
             $delete = $pdo->prepare('DELETE FROM push_subscriptions WHERE id = :id');
 
-            $sent = 0;
             foreach ($subscriptions as $subscription) {
                 try {
                     $status = WebPush::send($pdo, $subscription, $payload, $subject);
@@ -220,7 +220,7 @@ final class PushController
             return $sent;
         } catch (\Throwable $e) {
             error_log('push: ' . $e->getMessage());
-            return 0;
+            return $sent;
         }
     }
 

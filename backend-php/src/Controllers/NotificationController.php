@@ -69,6 +69,19 @@ final class NotificationController
         Response::ok(['ok' => true]);
     }
 
+    public static function destination(array $params): void
+    {
+        $user = Auth::requireUser();
+        $query = Database::connection()->prepare('SELECT link FROM notifications WHERE id = ? AND recipient_id = ?');
+        $query->execute([$params['id'], $user['id']]);
+        $row = $query->fetch();
+        if ($row === false) {
+            Response::error(404, 'not_found', 'اعلان پیدا نشد.');
+            return;
+        }
+        Response::ok(['link' => $row['link']]);
+    }
+
     public static function markAllRead(): void
     {
         $user = Auth::requireUser();

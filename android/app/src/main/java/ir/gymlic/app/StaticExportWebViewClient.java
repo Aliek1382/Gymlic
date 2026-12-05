@@ -38,7 +38,9 @@ final class StaticExportWebViewClient extends BridgeWebViewClient {
             return super.shouldInterceptRequest(view, request);
         }
 
-        String assetPath = "public" + path + (path.endsWith("/") ? "" : "/") + "index.html";
+        String assetPath = path.matches("/join/[A-Za-z0-9_-]+/?")
+            ? "public/join/_/index.html"
+            : "public" + path + (path.endsWith("/") ? "" : "/") + "index.html";
         try {
             return html(assets.open(assetPath), 200, "OK");
         } catch (IOException missing) {
