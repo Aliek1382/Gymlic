@@ -1,6 +1,7 @@
 import { api } from "@/lib/api/client";
+import { isAndroidApp } from "@/lib/native-session";
 
-export type PushStatus = "loading" | "unsupported" | "ios-install" | "denied" | "off" | "on";
+export type PushStatus = "loading" | "unsupported" | "ios-install" | "android-setup" | "denied" | "off" | "on";
 
 function isIos(): boolean {
   const ua = navigator.userAgent;
@@ -30,6 +31,7 @@ async function currentSubscription(): Promise<PushSubscription | null> {
 
 /** What the toggle should offer on this device right now. */
 export async function getPushStatus(): Promise<PushStatus> {
+  if (isAndroidApp()) return (await import("./android-push-service")).getAndroidPushStatus();
   if (!supportsPush()) {
     // iOS only exposes push to an app installed on the home screen.
     return isIos() && !isStandalone() ? "ios-install" : "unsupported";
@@ -61,6 +63,7 @@ async function sendSubscription(subscription: PushSubscription): Promise<void> {
 }
 
 export async function enablePush(): Promise<void> {
+  if (isAndroidApp()) return (await import("./android-push-service")).enableAndroidPush();
   const permission = await Notification.requestPermission();
   if (permission !== "granted") {
     throw new Error("اجازهٔ اعلان داده نشد. از تنظیمات مرورگر اجازه را فعال کنید.");
@@ -79,6 +82,7 @@ export async function enablePush(): Promise<void> {
 }
 
 export async function disablePush(): Promise<void> {
+  if (isAndroidApp()) return (await import("./android-push-service")).disableAndroidPush();
   await removeCurrentDeviceSubscription();
 }
 
@@ -98,5 +102,6 @@ export async function removeCurrentDeviceSubscription(): Promise<void> {
 
 /** Asks the server to push a test message to the signed-in user's devices. */
 export async function sendTestPush(): Promise<void> {
+  if (isAndroidApp()) return (await import("./android-push-service")).sendAndroidPushTest();
   await api.post("/push/test");
 }

@@ -25,6 +25,9 @@ return [
     // in the `sessions` table so they can be revoked (logout / suspend).
     'session_ttl_seconds' => 60 * 60 * 24 * 30, // 30 days
 
+    // Optional absolute path outside public_html. Keep the Firebase private key on the server.
+    'firebase_service_account_path' => '',
+
     // SMS for notifications (SmsGateway; provider: Melipayamak token API).
     // With CHANGE_ME left in, SMS deliveries simply fail and are recorded as such.
     'sms' => [

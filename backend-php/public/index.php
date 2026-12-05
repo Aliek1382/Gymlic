@@ -94,6 +94,7 @@ use Gymlic\Controllers\ProgressController;
 use Gymlic\Controllers\ProgressGoalController;
 use Gymlic\Controllers\ProgressPhotoController;
 use Gymlic\Controllers\PushController;
+use Gymlic\Controllers\AndroidPushController;
 use Gymlic\Controllers\QuestionnaireController;
 use Gymlic\Controllers\WeeklyCheckinController;
 use Gymlic\Controllers\SecurityController;
@@ -265,6 +266,9 @@ $router->get('/push/public-key', fn () => PushController::publicKey());
 $router->post('/push/subscriptions', fn () => PushController::subscribe());
 $router->post('/push/unsubscribe', fn () => PushController::unsubscribe());
 $router->post('/push/test', fn () => PushController::test());
+$router->post('/push/android/subscribe', fn () => AndroidPushController::subscribe());
+$router->post('/push/android/unsubscribe', fn () => AndroidPushController::unsubscribe());
+$router->post('/push/android/test', fn () => AndroidPushController::test());
 
 $router->get('/calendar/events', fn () => CalendarController::list());
 $router->post('/calendar/events', fn () => CalendarController::create());
@@ -558,6 +562,7 @@ $router->put('/progress/reminders/{athleteId}', fn (array $p) => ProgressControl
 
 $router->get('/notifications', fn () => NotificationController::list());
 $router->get('/notifications/archive', fn () => NotificationController::archive());
+$router->get('/notifications/{id}/destination', fn (array $p) => NotificationController::destination($p));
 $router->post('/notifications/{id}/read', fn (array $p) => NotificationController::markRead($p));
 $router->post('/notifications/read-all', fn () => NotificationController::markAllRead());
 $router->post('/admin/notifications/broadcast', fn () => NotificationController::broadcast());

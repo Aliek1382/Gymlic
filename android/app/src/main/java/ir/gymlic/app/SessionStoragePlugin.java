@@ -106,6 +106,7 @@ public class SessionStoragePlugin extends Plugin {
             String nextId = identify(token);
             if (nextId == null || !nextId.equals(sessionId)) {
                 sessionId = null;
+                GymlicNotifications.clear(getContext());
                 keyStore().deleteEntry(OFFLINE_KEY_ALIAS);
                 offlineFile("snapshot").delete();
                 offlineFile("workout-queue").delete();

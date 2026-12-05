@@ -77,7 +77,7 @@ final class Auth
         $stmt->execute(['token' => $token]);
     }
 
-    private static function bearerToken(): ?string
+    public static function bearerToken(): ?string
     {
         $header = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
         if ($header === '' && function_exists('apache_request_headers')) {

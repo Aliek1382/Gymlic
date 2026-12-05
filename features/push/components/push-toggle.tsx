@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { isAndroidApp } from "@/lib/native-session";
 import { IosInstallGuide } from "./ios-install-guide";
 import {
   disablePush,
@@ -18,6 +19,7 @@ import {
 
 const HINT: Partial<Record<PushStatus, string>> = {
   unsupported: "این مرورگر از اعلان پشتیبانی نمی‌کند.",
+  "android-setup": "در این نسخه می‌توانید اعلان روی گوشی را آزمایش کنید. دریافت اعلان از سرور پس از اتصال Firebase فعال می‌شود.",
   "ios-install": "در آیفون، اعلان فقط برای برنامه‌ای کار می‌کند که روی صفحهٔ اصلی گوشی نصب شده باشد. راهنمای نصب را ببینید.",
   denied: "اعلان برای این سایت در مرورگر مسدود شده است. از تنظیمات مرورگر اجازه را فعال کنید.",
   off: "یادآوری‌ها را روی گوشی یا کامپیوتر به‌صورت اعلان دریافت کنید، حتی وقتی سایت بسته است.",
@@ -28,6 +30,7 @@ const HINT: Partial<Record<PushStatus, string>> = {
 export function PushToggle() {
   const [status, setStatus] = useState<PushStatus>("loading");
   const [busy, setBusy] = useState(false);
+  const native = isAndroidApp();
 
   useEffect(() => {
     let cancelled = false;
@@ -60,12 +63,21 @@ export function PushToggle() {
       <div className="flex items-start gap-3">
         <BellRing className="mt-0.5 size-5 shrink-0 text-primary" />
         <div>
-          <p className="text-sm font-medium text-foreground">اعلان روی گوشی و سیستم</p>
-          <p className="text-xs text-muted-foreground">{HINT[status]}</p>
+          <p className="text-sm font-medium text-foreground">{native ? "اعلان روی گوشی" : "اعلان روی گوشی و سیستم"}</p>
+          <p className="text-xs text-muted-foreground">{native && status === "denied"
+            ? "اجازهٔ نمایش اعلان را در تنظیمات اندروید فعال کنید."
+            : HINT[status]}</p>
         </div>
       </div>
 
       <div className="flex flex-wrap gap-2">
+        {status === "android-setup" && (
+          <Button size="sm" variant="outline" disabled={busy}
+            onClick={() => run(async () => (await import("../services/android-push-service")).showAndroidLocalTest(),
+              "اعلان آزمایشی روی گوشی نمایش داده شد.", "نمایش اعلان آزمایشی انجام نشد.")}>
+            آزمایش اعلان روی گوشی
+          </Button>
+        )}
         {status === "off" && (
           <Button
             size="sm"

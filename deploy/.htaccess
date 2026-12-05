@@ -65,6 +65,7 @@ ErrorDocument 404 /404.html
 # MIME types
 # ---------------------------------------------------------------------------
 AddType application/manifest+json .webmanifest
+AddType application/json .json
 AddType font/woff2 .woff2
 AddType video/mp4 .mp4
 

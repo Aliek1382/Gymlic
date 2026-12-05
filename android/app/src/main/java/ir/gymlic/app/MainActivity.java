@@ -7,6 +7,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle state) {
         registerPlugin(SessionStoragePlugin.class);
+        registerPlugin(GymlicNotificationsPlugin.class);
         super.onCreate(state);
         if (bridge != null) {
             bridge.setWebViewClient(new StaticExportWebViewClient(bridge, getAssets()));
