@@ -18,6 +18,7 @@ export function OfflineSync() {
 
   useEffect(() => {
     let active = true;
+    let wasInactive = false;
     const flush = async (refreshActive = false) => {
       // No session, nothing to deliver; the queue is cleared at logout anyway.
       const token = getToken();
@@ -29,7 +30,7 @@ export function OfflineSync() {
     };
 
     void refreshPendingCount().then(() => {
-      if (navigator.onLine) void flush();
+      if (active && navigator.onLine && getPendingCount() > 0) void flush();
     });
     const stopWatching = watchQueueChanges();
     const retryPending = () => {
@@ -37,7 +38,13 @@ export function OfflineSync() {
     };
     const nativeListener = isAndroidApp() ? import("@capacitor/app").then(({ App }) =>
       App.addListener("appStateChange", ({ isActive }) => {
-        if (active && isActive && navigator.onLine) void flush(true);
+        // The bridge may report active during boot. Retry pending writes on
+        // any activation, but only refresh the whole screen on a real return.
+        const returned = isActive && wasInactive;
+        wasInactive = !isActive;
+        if (active && isActive && navigator.onLine && (returned || getPendingCount() > 0)) {
+          void flush(returned);
+        }
       })
     ).catch(() => undefined) : undefined;
     const onOnline = () => void flush();
