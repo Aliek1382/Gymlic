@@ -1,7 +1,7 @@
 import { SITE_ORIGIN } from "@/lib/android-links";
 import { isAndroidApp } from "@/lib/native-session";
 
-export function athleteInviteUrl(code: string): string {
+export function inviteUrl(code: string): string {
   const origin = isAndroidApp() ? SITE_ORIGIN : window.location.origin;
   return `${origin}/join/${encodeURIComponent(code)}`;
 }

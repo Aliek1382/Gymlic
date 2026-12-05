@@ -12,8 +12,6 @@ import { ROLE_LABEL } from "@/components/layout/sidebar-nav";
 import { AccessBlockedNotice } from "@/components/access-blocked-notice";
 import { useAuthContext } from "@/features/authentication/hooks/use-auth-context";
 import { usePublicSettings } from "@/features/site-settings";
-import { useSignOut } from "@/features/authentication/hooks/use-sign-out";
-import { Button } from "@/components/ui/button";
 import { isAndroidApp } from "@/lib/native-session";
 
 const AthleteOfflinePreparation = dynamic(() => import("@/components/pwa/athlete-offline-preparation").then(m => m.AthleteOfflinePreparation), { ssr: false });
@@ -27,7 +25,6 @@ export default function DashboardLayout({
   const router = useRouter();
   const { data: context, isPending, isError } = useAuthContext();
   const { maintenance } = usePublicSettings();
-  const signOut = useSignOut();
   const [prepareOffline, setPrepareOffline] = useState(false);
   const native = isAndroidApp();
 
@@ -55,8 +52,8 @@ export default function DashboardLayout({
       router.replace("/choose-role");
       return;
     }
-    // Club role must own a club before reaching the panel.
-    if (context.accountType === "club" && !context.activeMembership && !native) {
+    // Club accounts need a membership before reaching the panel.
+    if (context.accountType === "club" && !context.activeMembership) {
       router.replace("/create-club");
       return;
     }
@@ -70,7 +67,7 @@ export default function DashboardLayout({
     ) {
       router.replace("/invitation");
     }
-  }, [context, isPending, isError, native, router]);
+  }, [context, isPending, isError, router]);
 
   if (isError && !context) {
     return (
@@ -136,7 +133,7 @@ export default function DashboardLayout({
   // The effect above is already redirecting for each of these; rendering the
   // loading state keeps the panel from flashing in the meantime.
   if (!context.accountType) return <RouteLoading />;
-  if (context.accountType === "club" && !context.activeMembership && !native) {
+  if (context.accountType === "club" && !context.activeMembership) {
     return <RouteLoading />;
   }
   if (
@@ -145,16 +142,6 @@ export default function DashboardLayout({
     !context.activeMembership
   ) {
     return <RouteLoading />;
-  }
-
-  if (native && context.accountType === "club") {
-    return <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 px-6 text-center">
-      <h1 className="text-xl font-bold">پنل باشگاه</h1>
-      <p className="text-sm text-muted-foreground">برای مدیریت باشگاه با همین حساب وارد پنل وب جیم‌لیک شوید.</p>
-      <Button asChild variant="outline"><a href="https://gymlic-panel.ir/dashboard/">باز کردن پنل وب</a></Button>
-      <Button type="button" onClick={() => signOut.mutate()} disabled={signOut.isPending}>خروج از حساب</Button>
-      {signOut.isError && <p role="alert" className="text-sm text-destructive">خروج کامل نشد. دوباره تلاش کن.</p>}
-    </main>;
   }
 
   const fullName =
@@ -166,14 +153,15 @@ export default function DashboardLayout({
     <DashboardShell
       accountType={context.accountType}
       fullName={fullName}
-      roleLabel={ROLE_LABEL[context.accountType]}
+      roleLabel={context.accountType === "club" && context.activeMembership?.role === "reception"
+        ? "مسئول پذیرش" : ROLE_LABEL[context.accountType]}
       avatarUrl={context.avatarUrl}
       userId={context.userId}
     >
       {prepareOffline && context.accountType === "athlete" && <AthleteOfflinePreparation athleteId={context.userId} />}
       {!native && context.accountType === "trainer" && <CoachOfflinePreparation />}
       {!native && prepareOffline && (context.accountType === "athlete" || context.accountType === "trainer") && <InboxClassesOfflinePreparation />}
-      {prepareOffline && context.accountType === "club" && context.activeMembership &&
+      {!native && prepareOffline && context.accountType === "club" && context.activeMembership &&
         (context.activeMembership.role === "owner" || context.activeMembership.role === "reception") && (
           <InboxClassesOfflinePreparation clubId={context.activeMembership.clubId} />
         )}

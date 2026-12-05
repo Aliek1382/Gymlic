@@ -51,9 +51,11 @@ const QUICK_ACTIONS: QuickAction[] = [
 export function ClubDashboard({
   ownerName,
   clubId,
+  summaryOnly = false,
 }: {
   ownerName: string;
   clubId: string;
+  summaryOnly?: boolean;
 }) {
   const [revenueRange, setRevenueRange] = useState("6");
   const statistics = useDashboardStatistics(clubId);
@@ -71,10 +73,10 @@ export function ClubDashboard({
 
   return (
     <div className="space-y-6">
-      <WelcomeSection
+      {!summaryOnly && <WelcomeSection
         name={ownerName}
         subtitle="اتفاقات امروز جیم‌لیک را اینجا دنبال کنید."
-      />
+      />}
 
       {needsRenewal && subscriptionCard}
 
@@ -201,7 +203,7 @@ export function ClubDashboard({
 
       <div className={needsRenewal ? "space-y-4" : "grid grid-cols-1 gap-4 lg:grid-cols-3"}>
         <div className="space-y-4 lg:col-span-2">
-          <QuickActions actions={QUICK_ACTIONS} />
+          {!summaryOnly && <QuickActions actions={QUICK_ACTIONS} />}
           <ExpiringMembershipsCard clubId={clubId} />
         </div>
         {!needsRenewal && (subscription.isLoading ? (

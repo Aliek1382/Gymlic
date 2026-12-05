@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Clock, Copy, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { inviteUrl } from "@/lib/invite-share";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,10 +17,10 @@ import type { PendingTrainerInvite } from "../types/trainer-types";
 
 function InviteRow({
   invite,
-  origin,
+  sharingReady,
 }: {
   invite: PendingTrainerInvite;
-  origin: string;
+  sharingReady: boolean;
 }) {
   const [revokeOpen, setRevokeOpen] = useState(false);
   const revokeInvite = useRevokeTrainerInvite();
@@ -54,18 +55,20 @@ function InviteRow({
           size="sm"
           variant="outline"
           onClick={async () => {
-            await navigator.clipboard.writeText(
-              `${window.location.origin}/join/${invite.code}`
-            );
-            toast.success("لینک دعوت کپی شد.");
+            try {
+              await navigator.clipboard.writeText(inviteUrl(invite.code));
+              toast.success("لینک دعوت کپی شد.");
+            } catch {
+              toast.error("کپی لینک انجام نشد. از دکمه‌های اشتراک‌گذاری استفاده کنید.");
+            }
           }}
         >
           <Copy />
           کپی لینک
         </Button>
-        {origin && (
+        {sharingReady && (
           <InviteShareButtons
-            link={`${origin}/join/${invite.code}`}
+            link={inviteUrl(invite.code)}
             phone={invite.phone}
           />
         )}
@@ -98,11 +101,8 @@ export function PendingTrainerInvitesCard({
 }: {
   invites: PendingTrainerInvite[];
 }) {
-  // Read only after mount so the server-rendered markup (which has no
-  // `window`) matches the client's first render, then the share buttons pick
-  // up the real origin.
-  const [origin, setOrigin] = useState("");
-  useEffect(() => setOrigin(window.location.origin), []);
+  const [sharingReady, setSharingReady] = useState(false);
+  useEffect(() => setSharingReady(true), []);
 
   return (
     <Card className="gap-4 py-5">
@@ -113,7 +113,7 @@ export function PendingTrainerInvitesCard({
       </div>
       <div className="space-y-2 px-6">
         {invites.map((invite) => (
-          <InviteRow key={invite.id} invite={invite} origin={origin} />
+          <InviteRow key={invite.id} invite={invite} sharingReady={sharingReady} />
         ))}
       </div>
     </Card>

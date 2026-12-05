@@ -15,6 +15,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { deleteReceipt } from "@/features/admin/services/admin-billing-service";
+import { saveAndroidReceipt } from "@/lib/android-file-export";
+import { isAndroidApp } from "@/lib/native-session";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { formatPersianDate } from "@/lib/persian";
 import { fetchReceiptBlob, type ReceiptKind } from "../services/finance-service";
@@ -41,6 +43,8 @@ export function ReceiptViewer({
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const native = isAndroidApp();
 
   const { data: blob, isLoading, isError, error } = useQuery({
     queryKey: ["payment-receipt", kind, requestId],
@@ -62,6 +66,20 @@ export function ReceiptViewer({
       setUrl(null);
     };
   }, [blob]);
+
+  async function saveReceipt() {
+    if (!blob || saving) return;
+    setSaving(true);
+    try {
+      if (await saveAndroidReceipt(blob, isPdf ? "pdf" : "jpg")) {
+        toast.success("رسید ذخیره شد.");
+      }
+    } catch {
+      toast.error("ذخیرهٔ رسید انجام نشد. دوباره تلاش کنید.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function remove() {
     await deleteReceipt(
@@ -106,18 +124,29 @@ export function ReceiptViewer({
             // eslint-disable-next-line @next/next/no-img-element -- a blob: URL, nothing for next/image to optimize
             <img src={url} alt="تصویر رسید پرداخت" className="mx-auto max-h-[70dvh] rounded-lg border border-border" />
           )}
-          {url && isPdf && (
+          {url && isPdf && !native && (
             <iframe src={url} title="رسید پرداخت" className="h-[70dvh] w-full rounded-lg border border-border" />
           )}
 
-          {url && (
+          {blob && isPdf && native && <p className="text-sm text-muted-foreground">
+            برای دیدن رسید PDF، آن را ذخیره و با نمایشگر PDF گوشی باز کنید.
+          </p>}
+
+          {blob && (
             <div className="flex flex-wrap items-center gap-2">
-              <Button asChild size="sm" variant="outline">
-                <a href={url} download={isPdf ? "receipt.pdf" : "receipt.jpg"}>
-                  <Download />
-                  دانلود
-                </a>
-              </Button>
+              {native ? (
+                <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => void saveReceipt()}>
+                  {saving ? <Loader2 className="animate-spin" /> : <Download />}
+                  {isPdf ? "ذخیرهٔ PDF" : "ذخیرهٔ تصویر"}
+                </Button>
+              ) : url && (
+                <Button asChild size="sm" variant="outline">
+                  <a href={url} download={isPdf ? "receipt.pdf" : "receipt.jpg"}>
+                    <Download />
+                    دانلود
+                  </a>
+                </Button>
+              )}
               {canDelete && (
                 <Button size="sm" variant="destructive" onClick={() => setConfirmOpen(true)}>
                   <Trash2 />

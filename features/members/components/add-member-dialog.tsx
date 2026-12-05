@@ -1,5 +1,6 @@
 "use client";
 
+import { inviteUrl } from "@/lib/invite-share";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Controller, useForm } from "react-hook-form";
@@ -82,7 +83,7 @@ export function AddMemberDialog({
             ? values.trainerId
             : null,
       });
-      setInviteLink(`${window.location.origin}/join/${code}`);
+      setInviteLink(inviteUrl(code));
       setInvitedPhone(values.phone ? values.phone : null);
     } catch (error) {
       showPlanLimitError(error, "افزودن عضو با خطا مواجه شد.", { href: "/finance", navigate: router.push });

@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import type { ComponentProps } from "react";
 
+import { isAndroidApp } from "@/lib/native-session";
 import { RoleGate } from "@/features/authentication/components/role-gate";
 import { useAuthContext } from "@/features/authentication/hooks/use-auth-context";
 import { useAthleteDashboard } from "../hooks/use-athlete-dashboard";
@@ -15,6 +16,10 @@ import { DashboardSkeleton } from "./shared/dashboard-skeleton";
 // dashboard's JS, and vice versa.
 const ClubDashboard = dynamic(
   () => import("./club/club-dashboard").then((m) => m.ClubDashboard),
+  { ssr: false, loading: () => <DashboardSkeleton /> }
+);
+const ClubAndroidDashboard = dynamic(
+  () => import("./club/club-android-dashboard").then((m) => m.ClubAndroidDashboard),
   { ssr: false, loading: () => <DashboardSkeleton /> }
 );
 const TrainerDashboard = dynamic(
@@ -52,10 +57,11 @@ export function DashboardPage() {
   return (
     <RoleGate>
       {context?.accountType === "club" && context.activeMembership ? (
-        <ClubDashboard
-          ownerName={name}
-          clubId={context.activeMembership.clubId}
-        />
+        isAndroidApp() ? (
+          <ClubAndroidDashboard name={name} membership={context.activeMembership} />
+        ) : (
+          <ClubDashboard ownerName={name} clubId={context.activeMembership.clubId} />
+        )
       ) : context?.accountType === "trainer" ? (
         <TrainerDashboard trainerName={name} />
       ) : context?.accountType === "athlete" ? (

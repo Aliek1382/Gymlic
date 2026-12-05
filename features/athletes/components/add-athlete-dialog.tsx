@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { InviteShareButtons } from "@/components/ui/invite-share-buttons";
-import { athleteInviteUrl } from "@/lib/invite-share";
+import { inviteUrl } from "@/lib/invite-share";
 import { Label } from "@/components/ui/label";
 import { showPlanLimitError } from "@/features/trainer-billing/utils/plan-limit-toast";
 import { useCreateAthleteInvite } from "../hooks/use-create-athlete-invite";
@@ -56,7 +56,7 @@ export function AddAthleteDialog() {
         heightCm: values.heightCm ? Number(values.heightCm) : null,
         weightKg: values.weightKg ? Number(values.weightKg) : null,
       });
-      setInviteLink(athleteInviteUrl(code));
+      setInviteLink(inviteUrl(code));
       setInvitedPhone(values.phone ? values.phone : null);
     } catch (error) {
       showPlanLimitError(error, "افزودن ورزشکار با خطا مواجه شد.", trainerClub.data
