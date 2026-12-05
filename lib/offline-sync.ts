@@ -1,6 +1,7 @@
 import { toast } from "sonner";
 
 import { getApiBaseUrl, getToken } from "@/lib/api/client";
+import { isAndroidApp } from "@/lib/native-session";
 import { isQueued, peek, refreshPendingCount, remove, update } from "@/lib/offline-queue";
 
 // A server error or a flaky connection is retried on the next flush; this
@@ -38,7 +39,9 @@ async function drainQueue(): Promise<number> {
         if (!record || getToken() !== token) return;
 
         const headers: Record<string, string> = {};
-        if (record.token) headers.Authorization = `Bearer ${record.token}`;
+        // peek already checked the live Android session; no bearer is stored with its records.
+        const bearer = isAndroidApp() ? token : record.token;
+        if (bearer) headers.Authorization = `Bearer ${bearer}`;
         if (record.body !== undefined) headers["Content-Type"] = "application/json";
 
         let response: Response;
@@ -52,6 +55,7 @@ async function drainQueue(): Promise<number> {
           return; // still offline
         }
 
+        if (getToken() !== token) return;
         if (response.ok) {
           await remove(record.id);
           delivered += 1;

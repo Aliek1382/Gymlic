@@ -29,9 +29,10 @@ export default function DashboardLayout({
   const { maintenance } = usePublicSettings();
   const signOut = useSignOut();
   const [prepareOffline, setPrepareOffline] = useState(false);
+  const native = isAndroidApp();
 
   useEffect(() => {
-    if (!context?.userId || isAndroidApp()) return;
+    if (!context?.userId) return;
     // Let the active screen request its data before warming other routes.
     const timer = window.setTimeout(() => setPrepareOffline(true), 2500);
     return () => window.clearTimeout(timer);
@@ -146,7 +147,7 @@ export default function DashboardLayout({
     return <RouteLoading />;
   }
 
-  if (isAndroidApp() && context.accountType !== "athlete") {
+  if (native && context.accountType !== "athlete") {
     return <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 px-6 text-center">
       <h1 className="text-xl font-bold">نسخهٔ آزمایشی ورزشکاران</h1>
       <p className="text-sm text-muted-foreground">برای آزمایش اپ با حساب ورزشکار وارد شو. پنل مربی و باشگاه در سایت جیم‌لیک در دسترس است.</p>
@@ -170,7 +171,7 @@ export default function DashboardLayout({
     >
       {prepareOffline && context.accountType === "athlete" && <AthleteOfflinePreparation athleteId={context.userId} />}
       {context.accountType === "trainer" && <CoachOfflinePreparation />}
-      {prepareOffline && (context.accountType === "athlete" || context.accountType === "trainer") && <InboxClassesOfflinePreparation />}
+      {!native && prepareOffline && (context.accountType === "athlete" || context.accountType === "trainer") && <InboxClassesOfflinePreparation />}
       {prepareOffline && context.accountType === "club" && context.activeMembership &&
         (context.activeMembership.role === "owner" || context.activeMembership.role === "reception") && (
           <InboxClassesOfflinePreparation clubId={context.activeMembership.clubId} />

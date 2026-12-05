@@ -16,10 +16,12 @@ import { workoutIsInEffect, workoutToday } from "@/features/athletes/utils/worko
 import { listMeasurements } from "@/features/progress/services/progress-service";
 import { useFeatureCheck } from "@/features/site-settings";
 import { getToken } from "@/lib/api/client";
+import { isAndroidApp } from "@/lib/native-session";
 import { isViewAsTab } from "@/lib/view-as";
 
 export function AthleteOfflinePreparation({ athleteId }: { athleteId: string }) {
   const client = useQueryClient();
+  const native = isAndroidApp();
   const isEnabled = useFeatureCheck();
   const nutrition = isEnabled("nutrition");
   const progress = isEnabled("progress");
@@ -33,7 +35,7 @@ export function AthleteOfflinePreparation({ athleteId }: { athleteId: string }) 
 
     const canPrepare = () => active && navigator.onLine && getToken() === token;
     const prepareShells = () => {
-      if (canPrepare()) {
+      if (!native && canPrepare()) {
         navigator.serviceWorker?.controller?.postMessage({ type: "PREPARE_OFFLINE_SHELLS", audience: "athlete" });
       }
     };
@@ -66,9 +68,9 @@ export function AthleteOfflinePreparation({ athleteId }: { athleteId: string }) 
       }
 
       const requests = [preparePlan("workout"), client.prefetchQuery(exerciseLogsOptions(athleteId))];
-      if (nutrition) requests.push(preparePlan("nutrition"));
-      if (questionnaires) requests.push(client.prefetchQuery(weeklyCheckinsOptions(athleteId, false)));
-      if (progress) requests.push(client.prefetchQuery({
+      if (!native && nutrition) requests.push(preparePlan("nutrition"));
+      if (!native && questionnaires) requests.push(client.prefetchQuery(weeklyCheckinsOptions(athleteId, false)));
+      if (!native && progress) requests.push(client.prefetchQuery({
         queryKey: ["progress", "measurements", athleteId],
         queryFn: () => listMeasurements(athleteId),
       }));
@@ -84,7 +86,7 @@ export function AthleteOfflinePreparation({ athleteId }: { athleteId: string }) 
       navigator.serviceWorker?.removeEventListener("controllerchange", prepareShells);
       window.removeEventListener("online", prepare);
     };
-  }, [athleteId, client, nutrition, progress, questionnaires]);
+  }, [athleteId, client, native, nutrition, progress, questionnaires]);
 
   return null;
 }

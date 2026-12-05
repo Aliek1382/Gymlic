@@ -5,7 +5,7 @@ import { useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { getToken } from "@/lib/api/client";
-import { getPendingMutations, subscribePendingCount } from "@/lib/offline-queue";
+import { belongsToQueueSession, getPendingMutations, subscribePendingCount } from "@/lib/offline-queue";
 import { flushQueue, notifyIfQueued } from "@/lib/offline-sync";
 import { parseIsoDate, todayIso } from "@/lib/iso-date";
 import { Button } from "@/components/ui/button";
@@ -97,7 +97,7 @@ export function ExerciseTracking({ planId, slot, exerciseKey, name, logDate }: {
   const key = exerciseLogKey(planId, day, slot);
   const token = getToken();
   const pending = useSyncExternalStore(subscribePendingCount, () =>
-    getPendingMutations().find(item => item.token === token && item.replacementKey === key)?.body as
+    getPendingMutations().find(item => belongsToQueueSession(item, token) && item.replacementKey === key)?.body as
       ExerciseLogInput | undefined,
     () => undefined
   );
