@@ -1,6 +1,9 @@
 "use client";
 
-import { notifyIfQueued } from "@/lib/offline-sync";
+import { flushQueue, notifyIfQueued } from "@/lib/offline-sync";
+import { isQueued } from "@/lib/offline-queue";
+import { isAndroidApp } from "@/lib/native-session";
+import { getToken } from "@/lib/api/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -28,6 +31,13 @@ export function useToggleWorkoutDay(assignmentId: string, scheduled = false) {
         ? deleteWorkoutDayLog(existingLogId)
         : logWorkoutDay(assignmentId, dayKey, scheduled ? workoutToday() : toDateKey(new Date())),
     onSuccess: (result) => {
+      if (isQueued(result) && isAndroidApp() && navigator.onLine) {
+        const token = getToken();
+        void flushQueue().then(delivered => {
+          if (delivered > 0 && getToken() === token) void queryClient.invalidateQueries();
+        });
+        return;
+      }
       if (notifyIfQueued(result)) return;
       void queryClient.invalidateQueries({ queryKey: ["athletes", "weekly-workout"] });
       void queryClient.invalidateQueries({ queryKey: ["athletes", "day-logs", weekStart] });

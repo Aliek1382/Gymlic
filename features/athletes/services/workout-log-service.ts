@@ -1,5 +1,6 @@
-import type { Queued } from "@/lib/offline-queue";
-import { api, query, type ListResponse } from "@/lib/api/client";
+import { enqueue, type Queued } from "@/lib/offline-queue";
+import { api, getToken, query, type ListResponse } from "@/lib/api/client";
+import { isAndroidApp } from "@/lib/native-session";
 import { computeWeekStreak } from "../utils/streak";
 import { calendarWindowStart } from "../utils/training-calendar";
 import type { WorkoutDayLog } from "../types/athlete-types";
@@ -41,11 +42,23 @@ export async function logWorkoutDay(
   dayKey: string,
   completedOn: string
 ): Promise<void | Queued> {
-  return api.queueable.post("/workout-day-logs", {
+  const body = {
     assignment_id: assignmentId,
     day_key: dayKey,
     completed_on: completedOn,
-  });
+  };
+  const url = "/workout-day-logs";
+  if (!isAndroidApp()) return api.queueable.post(url, body);
+
+  if (!await enqueue({
+    method: "POST", url, body, token: getToken(),
+    replacementKey: workoutDayQueueKey(assignmentId, dayKey, completedOn),
+  })) throw new Error("ذخیرهٔ تمرین روی دستگاه انجام نشد. دوباره تلاش کنید.");
+  return { queued: true };
+}
+
+export function workoutDayQueueKey(assignmentId: string, dayKey: string, completedOn: string) {
+  return JSON.stringify(["workout-day", assignmentId, dayKey, completedOn]);
 }
 
 export interface AthleteStreak {

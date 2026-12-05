@@ -1,4 +1,5 @@
-import { ApiError, api, fullName, getToken } from "@/lib/api/client";
+import { ApiError, api, fullName, getToken, setToken } from "@/lib/api/client";
+import { isAndroidApp } from "@/lib/native-session";
 import type { TierKey } from "@/features/site-settings/services/site-settings-service";
 import type { FeatureKey } from "@/features/site-settings/constants";
 import type {
@@ -129,7 +130,8 @@ interface MeResponse {
  * This was four separate queries against Supabase; the API answers it in one.
  */
 export async function getAuthContext(): Promise<AuthContext | null> {
-  if (!getToken()) return null;
+  const token = getToken();
+  if (!token) return null;
   let data: MeResponse;
   try {
     data = await api.get<MeResponse>("/auth/me");
@@ -139,6 +141,9 @@ export async function getAuthContext(): Promise<AuthContext | null> {
     // offline snapshot) instead of replacing it with null and sending the
     // user to the login page.
     if (error instanceof ApiError && error.status === 0) throw error;
+    if (error instanceof ApiError && isAndroidApp() && getToken() === token && error.status === 401) {
+      await setToken(null);
+    }
     return null;
   }
 

@@ -4,6 +4,7 @@ import { RoleGate } from "@/features/authentication/components/role-gate";
 import { MySupplementPlans } from "@/features/supplements";
 import { useFeatureEnabled } from "@/features/site-settings";
 import { useAuthContext } from "@/features/authentication/hooks/use-auth-context";
+import { isAndroidApp } from "@/lib/native-session";
 import { MyPlanList } from "./my-plan-list";
 
 const COPY = {
@@ -33,6 +34,11 @@ export function MyPlanPage({ kind }: { kind: "workout" | "nutrition" }) {
         <div>
           <h1 className="text-xl font-bold text-foreground">{copy.heading}</h1>
           <p className="text-sm text-muted-foreground">{copy.description}</p>
+          {kind === "workout" && isAndroidApp() && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              برنامه را یک‌بار با اینترنت باز کنید. پس از آن می‌توانید تمرین را آفلاین ثبت کنید تا با اتصال بعدی ارسال شود.
+            </p>
+          )}
         </div>
 
         {context && (

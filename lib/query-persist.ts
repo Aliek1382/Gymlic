@@ -22,7 +22,7 @@ import {
 import { workoutToday } from "@/features/athletes/utils/workout-period";
 import { isMessageQuery, limitOfflineMessages } from "@/features/messages/services/offline-messages";
 import { isNetworkError } from "@/lib/api/api-error";
-import { isAndroidApp } from "@/lib/native-session";
+import { getNativeOfflineSession, isAndroidApp, readNativeOffline, writeNativeOffline } from "@/lib/native-session";
 import { setLastSyncedAt } from "@/lib/sync-status";
 import { isViewAsTab } from "@/lib/view-as";
 
@@ -124,9 +124,22 @@ function sharedOfflineQuery(key: readonly unknown[]): boolean {
 }
 
 type OfflineAccount = {
+  userId?: string;
   accountType?: string;
   activeMembership?: { clubId: string; clubStatus: string; role: string } | null;
 };
+
+function nativeWorkoutQuery(account: OfflineAccount | undefined, key: readonly unknown[]): boolean {
+  if (account?.accountType !== "athlete" || !account.userId) return false;
+  const [scope, type, id, owner] = key;
+  if (scope === "auth") return type === "context";
+  if (scope === "site-settings") return type === "public";
+  if (scope === "dashboard") return type === "athlete-dashboard" && id === account.userId;
+  if (scope === "exercise-logs") return type === account.userId;
+  if (scope !== "athletes") return false;
+  return (type === "my-plans" && id === "workout") || type === "workout-plan-days" ||
+    type === "weekly-workout" || (type === "day-logs" && (id !== "history" || owner === account.userId));
+}
 
 function canPersistQuery(account: OfflineAccount | undefined, key: readonly unknown[]): boolean {
   if (key[0] === "club-classes") {
@@ -150,6 +163,18 @@ export async function clearPersistedQueries(): Promise<void> {
 
 /** Loads the snapshot into the client when it belongs to the current session. Returns its save time. */
 export async function restoreQueries(queryClient: QueryClient): Promise<number | null> {
+  if (isAndroidApp()) {
+    const sessionId = getNativeOfflineSession();
+    if (!sessionId) return null;
+    try {
+      const saved = await readNativeOffline<Snapshot>("snapshot", sessionId);
+      if (!saved || saved.tokenHash !== sessionId || Date.now() - saved.savedAt > SNAPSHOT_MAX_AGE_MS) return null;
+      hydrate(queryClient, saved.state);
+      return saved.savedAt;
+    } catch {
+      return null;
+    }
+  }
   if (!available()) return null;
   try {
     const token = readToken();
@@ -195,18 +220,21 @@ export function startPersistingQueries(
   queryClient: QueryClient,
   onSaved?: (savedAt: number) => void
 ): () => void {
-  if (!available()) return () => undefined;
+  const native = isAndroidApp();
+  if (!native && !available()) return () => undefined;
+  const sessionKey = native ? getNativeOfflineSession : readToken;
+  const allowed = native ? nativeWorkoutQuery : canPersistQuery;
 
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const save = async (token: string) => {
     try {
-      if (readToken() !== token) return;
+      if (sessionKey() !== token) return;
       const auth = queryClient.getQueryData<OfflineAccount>(["auth", "context"]);
-      if (!auth) return;
+      if (!auth || (native && auth.accountType !== "athlete")) return;
       const state = dehydrate(queryClient, {
         shouldDehydrateQuery: (query) => query.meta?.persist !== false &&
-          canPersistQuery(auth, query.queryKey) && (
+          allowed(auth, query.queryKey) && (
           query.state.status === "success" ||
           (query.state.data !== undefined && isNetworkError(query.state.error))
         ),
@@ -220,16 +248,21 @@ export function startPersistingQueries(
           };
         }
       }
-      state.queries = limitOfflineMessages(state.queries);
+      if (native) state.mutations = [];
+      else state.queries = limitOfflineMessages(state.queries);
       const snapshot: Snapshot = {
-        tokenHash: await hashToken(token),
+        tokenHash: native ? token : await hashToken(token),
         savedAt: Date.now(),
         state,
       };
       // The session may have ended while hashing; don't resurrect its data.
-      if (readToken() !== token) return;
-      await withStore("readwrite", (store) => store.put(snapshot, KEY));
-      if (readToken() === token) onSaved?.(snapshot.savedAt);
+      if (sessionKey() !== token) return;
+      if (native) {
+        if (!await writeNativeOffline("snapshot", token, snapshot)) return;
+      } else {
+        await withStore("readwrite", (store) => store.put(snapshot, KEY));
+      }
+      if (sessionKey() === token) onSaved?.(snapshot.savedAt);
     } catch {
       // A failed save only costs the offline copy.
     }
@@ -240,11 +273,11 @@ export function startPersistingQueries(
     // Ignore explicitly private and manually seeded data as sync signals.
     if (event.query.meta?.persist === false || event.action.manual || !navigator.onLine) return;
     const auth = queryClient.getQueryData<OfflineAccount>(["auth", "context"]);
-    if (!canPersistQuery(auth, event.query.queryKey)) return;
-    const token = readToken();
+    if (!allowed(auth, event.query.queryKey)) return;
+    const token = sessionKey();
     if (!token) return;
     clearTimeout(timer);
-    timer = setTimeout(() => void save(token), SAVE_DELAY_MS);
+    timer = setTimeout(() => void save(token), native ? 250 : SAVE_DELAY_MS);
   });
 
   return () => {

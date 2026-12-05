@@ -10,7 +10,7 @@
 
 import { clearCheckinDrafts } from "@/lib/checkin-draft";
 import { clearPersistedQueries } from "@/lib/query-persist";
-import { clearQueue, enqueue, isQueueable, type Queued } from "@/lib/offline-queue";
+import { clearQueue, enqueue, isAndroidWorkoutWrite, isQueueable, type Queued } from "@/lib/offline-queue";
 import { clearViewAs, getViewAsToken } from "@/lib/view-as";
 
 import { getNativeToken, isAndroidApp, setNativeToken } from "@/lib/native-session";
@@ -162,7 +162,8 @@ export async function putLatest(path: string, body: unknown, replacementKey: str
   if (!token || getViewAsToken()) {
     throw new ApiError("برای ثبت تغییر، با حساب خود وارد شوید.", 403, "read_only_session");
   }
-  if (isAndroidApp() || (typeof indexedDB === "undefined" && navigator.onLine)) {
+  if ((isAndroidApp() && !isAndroidWorkoutWrite("PUT", path)) ||
+      (!isAndroidApp() && typeof indexedDB === "undefined" && navigator.onLine)) {
     await request("PUT", path, { body });
     return { queued: false };
   }

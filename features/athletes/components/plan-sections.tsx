@@ -1,7 +1,7 @@
 "use client";
 
 import { hasQueryError } from "@/lib/api/api-error";
-import { Suspense, useEffect, useId, useState } from "react";
+import { Suspense, useEffect, useId, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Check, Circle } from "lucide-react";
 import { toast } from "sonner";
@@ -9,11 +9,15 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { getToken } from "@/lib/api/client";
+import { getPendingMutations, belongsToQueueSession, subscribePendingCount } from "@/lib/offline-queue";
+import { isAndroidApp } from "@/lib/native-session";
 import { formatPersianDate, toPersianDigits } from "@/lib/persian";
 import { parseIsoDate } from "@/lib/iso-date";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { useToggleWorkoutDay } from "../hooks/use-toggle-workout-day";
+import { workoutDayQueueKey } from "../services/workout-log-service";
 import { useWeeklyWorkout } from "../hooks/use-weekly-workout";
 import { ExerciseTracking } from "./exercise-tracking";
 import { NutritionPlanSections } from "./nutrition-plan-sections";
@@ -28,7 +32,7 @@ import {
   type ParsedSection,
   type PlanTechnique,
 } from "../utils/workout-plan-parse";
-import { dateFromKey, getTodayWeekday, headingWeekday } from "../utils/workout-plan-weekday";
+import { dateFromKey, getTodayWeekday, headingWeekday, toDateKey } from "../utils/workout-plan-weekday";
 import { TechniqueInfo } from "@/features/techniques";
 import { OfflineGuideControls } from "@/features/exercises/components/offline-guide-controls";
 import { exerciseGuideForMove, findGuideForTextLine } from "@/features/exercises/services/exercise-guide";
@@ -176,8 +180,11 @@ function ExerciseRow({ row, index, planId, textGuide }: {
 interface DayTick {
   done: boolean;
   pending: boolean;
+  queued: boolean;
   onToggle: () => void;
 }
+
+const EMPTY_PENDING_WRITES: ReturnType<typeof getPendingMutations> = [];
 
 function PlanSection({
   section,
@@ -262,7 +269,7 @@ function PlanSection({
                 onClick={tick.onToggle}
               >
                 {tick.done ? <Check /> : <Circle />}
-                {tick.done ? "انجام شد" : "انجام دادم"}
+                {tick.queued ? "در انتظار ارسال" : tick.done ? "انجام شد" : "انجام دادم"}
               </Button>
             )}
           </div>
@@ -356,6 +363,7 @@ function WorkoutPlanSections({
   const ticksEnabled = isActivePlan && dayLogging;
   const weeklyWorkout = useWeeklyWorkout(ticksEnabled);
   const toggleDay = useToggleWorkoutDay(planId, !!schedule);
+  const pendingWrites = useSyncExternalStore(subscribePendingCount, getPendingMutations, () => EMPTY_PENDING_WRITES);
   const { refetch: refetchDays } = structuredDays;
   const { refetch: refetchWeek } = weeklyWorkout;
   const refreshDays = athleteView && !!schedule && builderMode === "structured";
@@ -386,9 +394,14 @@ function WorkoutPlanSections({
     const dayKey = keyOf(section);
     if (!ticksEnabled || !dayKey || !keys.has(dayKey)) return null;
     const existingLogId = weekly?.doneKeys[dayKey] ?? null;
+    const queueKey = workoutDayQueueKey(planId, dayKey, schedule ? date : toDateKey(new Date()));
+    const queued = isAndroidApp() && pendingWrites.some(item =>
+      item.replacementKey === queueKey && belongsToQueueSession(item, getToken())
+    );
     return {
-      done: existingLogId !== null,
-      pending: toggleDay.isPending && toggleDay.variables?.dayKey === dayKey,
+      done: queued || existingLogId !== null,
+      pending: queued || (toggleDay.isPending && toggleDay.variables?.dayKey === dayKey),
+      queued,
       onToggle: async () => {
         try {
           await toggleDay.mutateAsync({ dayKey, existingLogId });

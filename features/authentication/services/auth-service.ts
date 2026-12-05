@@ -199,14 +199,17 @@ export async function signOut() {
     await endViewAs();
     return;
   }
+  if (isAndroidApp()) {
+    // Capture the current bearer on this request before clearing the vault.
+    void api.post("/auth/logout").catch(() => undefined);
+    await setToken(null);
+    return;
+  }
   // Before the token goes: this browser must stop receiving the signed-out
   // user's notifications (the next person to sign in here would see them).
   await removeCurrentDeviceSubscription();
   try {
     await api.post("/auth/logout");
-  } catch (error) {
-    if (!isAndroidApp()) throw error;
-    // The local Android vault and in-memory cache are still cleared when offline.
   } finally {
     // The local token goes either way: a failed logout call must not leave
     // the browser believing it is still signed in.
