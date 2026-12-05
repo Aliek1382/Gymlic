@@ -155,13 +155,11 @@ export async function restoreQueries(queryClient: QueryClient): Promise<number |
     const token = readToken();
     if (!token) return null;
 
-    const snapshot = await withStore<Snapshot | undefined>("readonly", (store) =>
-      store.get(KEY)
-    );
+    const [snapshot, tokenHash] = await Promise.all([
+      withStore<Snapshot | undefined>("readonly", (store) => store.get(KEY)),
+      hashToken(token),
+    ]);
     if (!snapshot || readToken() !== token) return null;
-
-    const tokenHash = await hashToken(token);
-    if (readToken() !== token) return null;
     if (snapshot.tokenHash !== tokenHash || Date.now() - snapshot.savedAt > SNAPSHOT_MAX_AGE_MS) {
       await withStore("readwrite", store => store.delete(KEY));
       return null;

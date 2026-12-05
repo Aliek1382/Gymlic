@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getToken } from "@/lib/api/client";
 import { getPendingCount, refreshPendingCount, watchQueueChanges } from "@/lib/offline-queue";
 import { flushQueue } from "@/lib/offline-sync";
+import { isAndroidApp } from "@/lib/native-session";
 import { isViewAsTab } from "@/lib/view-as";
 
 /**
@@ -16,6 +17,7 @@ export function OfflineSync() {
   const queryClient = useQueryClient();
 
   useEffect(() => {
+    if (isAndroidApp()) return;
     const flush = async () => {
       // No session, nothing to deliver; the queue is cleared at logout anyway.
       const token = getToken();

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+import { RouteLoading } from "@/components/layout/route-loading";
 import { restoreQueries, startPersistingQueries } from "@/lib/query-persist";
 import { prepareNativeSession } from "@/lib/native-session";
 import { setLastSyncedAt } from "@/lib/sync-status";
@@ -56,7 +57,7 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      {restored ? children : null}
+      {restored ? children : <RouteLoading />}
     </QueryClientProvider>
   );
 }

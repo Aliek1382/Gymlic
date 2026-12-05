@@ -14,13 +14,18 @@ export function CoachOfflinePreparation() {
   useEffect(() => {
     if (isViewAsTab()) return;
     if (!online) {
-      if (/^\/(dashboard|athletes)\/?$/.test(pathname)) router.replace("/athletes/offline/");
+      if (pathname === "/" || /^\/(dashboard|athletes)\/?$/.test(pathname)) router.replace("/athletes/offline/");
       return;
     }
     const prepare = () => navigator.serviceWorker?.controller?.postMessage({ type: "PREPARE_OFFLINE_SHELLS", audience: "trainer" });
-    prepare();
-    navigator.serviceWorker?.addEventListener("controllerchange", prepare);
-    return () => navigator.serviceWorker?.removeEventListener("controllerchange", prepare);
+    const timer = window.setTimeout(() => {
+      prepare();
+      navigator.serviceWorker?.addEventListener("controllerchange", prepare);
+    }, 2500);
+    return () => {
+      window.clearTimeout(timer);
+      navigator.serviceWorker?.removeEventListener("controllerchange", prepare);
+    };
   }, [online, pathname, router]);
 
   return null;

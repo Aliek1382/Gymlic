@@ -1,4 +1,4 @@
-import { DashboardPage } from "@/features/dashboard";
+import { DashboardPage } from "@/features/dashboard/components/dashboard-page";
 
 export const metadata = { title: "داشبورد | جیم‌لیک" };
 

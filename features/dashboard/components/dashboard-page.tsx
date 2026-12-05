@@ -5,6 +5,7 @@ import type { ComponentProps } from "react";
 
 import { RoleGate } from "@/features/authentication/components/role-gate";
 import { useAuthContext } from "@/features/authentication/hooks/use-auth-context";
+import { useAthleteDashboard } from "../hooks/use-athlete-dashboard";
 import { DashboardSkeleton } from "./shared/dashboard-skeleton";
 
 // A user's accountType never changes mid-session, so they only ever render
@@ -24,16 +25,19 @@ const AthleteDashboard = dynamic(
   () => import("./athlete/athlete-dashboard").then((m) => m.AthleteDashboard),
   { ssr: false, loading: () => <DashboardSkeleton /> }
 );
-const AthleteWorkoutReminder = dynamic(
-  () => import("./athlete/athlete-workout-reminder").then(m => m.AthleteWorkoutReminder),
+const WorkoutReminder = dynamic(
+  () => import("@/features/athletes/components/workout-reminder").then(m => m.WorkoutReminder),
   { ssr: false }
 );
 
-function AthleteDashboardWithReminder(props: ComponentProps<typeof AthleteDashboard>) {
+function AthleteDashboardWithReminder(props: Omit<ComponentProps<typeof AthleteDashboard>, "dashboard">) {
+  // Start loading today's plan while the dashboard component downloads.
+  const dashboard = useAthleteDashboard(props.athleteId);
+  const plan = dashboard.data?.todaysWorkout;
   return (
     <>
-      <AthleteWorkoutReminder athleteId={props.athleteId} />
-      <AthleteDashboard {...props} />
+      {plan && !plan.invoice && <WorkoutReminder userId={props.athleteId} planId={plan.id} compact />}
+      <AthleteDashboard {...props} dashboard={dashboard} />
     </>
   );
 }
