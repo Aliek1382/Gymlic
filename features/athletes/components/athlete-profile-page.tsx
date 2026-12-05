@@ -38,7 +38,7 @@ export function AthleteProfilePage() {
           </p>
         </div>
 
-        {athleteId && <AthleteProfileContent athleteId={athleteId} />}
+        {athleteId && <AthleteProfileContent key={athleteId} athleteId={athleteId} />}
       </div>
     </RoleGate>
   );

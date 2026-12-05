@@ -56,7 +56,7 @@ export default function DashboardLayout({
       return;
     }
     // Club role must own a club before reaching the panel.
-    if (context.accountType === "club" && !context.activeMembership) {
+    if (context.accountType === "club" && !context.activeMembership && !native) {
       router.replace("/create-club");
       return;
     }
@@ -70,7 +70,7 @@ export default function DashboardLayout({
     ) {
       router.replace("/invitation");
     }
-  }, [context, isPending, isError, router]);
+  }, [context, isPending, isError, native, router]);
 
   if (isError && !context) {
     return (
@@ -136,7 +136,7 @@ export default function DashboardLayout({
   // The effect above is already redirecting for each of these; rendering the
   // loading state keeps the panel from flashing in the meantime.
   if (!context.accountType) return <RouteLoading />;
-  if (context.accountType === "club" && !context.activeMembership) {
+  if (context.accountType === "club" && !context.activeMembership && !native) {
     return <RouteLoading />;
   }
   if (
@@ -147,10 +147,11 @@ export default function DashboardLayout({
     return <RouteLoading />;
   }
 
-  if (native && context.accountType !== "athlete") {
+  if (native && context.accountType === "club") {
     return <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 px-6 text-center">
-      <h1 className="text-xl font-bold">نسخهٔ آزمایشی ورزشکاران</h1>
-      <p className="text-sm text-muted-foreground">برای آزمایش اپ با حساب ورزشکار وارد شو. پنل مربی و باشگاه در سایت جیم‌لیک در دسترس است.</p>
+      <h1 className="text-xl font-bold">پنل باشگاه</h1>
+      <p className="text-sm text-muted-foreground">برای مدیریت باشگاه با همین حساب وارد پنل وب جیم‌لیک شوید.</p>
+      <Button asChild variant="outline"><a href="https://gymlic-panel.ir/dashboard/">باز کردن پنل وب</a></Button>
       <Button type="button" onClick={() => signOut.mutate()} disabled={signOut.isPending}>خروج از حساب</Button>
       {signOut.isError && <p role="alert" className="text-sm text-destructive">خروج کامل نشد. دوباره تلاش کن.</p>}
     </main>;
@@ -170,7 +171,7 @@ export default function DashboardLayout({
       userId={context.userId}
     >
       {prepareOffline && context.accountType === "athlete" && <AthleteOfflinePreparation athleteId={context.userId} />}
-      {context.accountType === "trainer" && <CoachOfflinePreparation />}
+      {!native && context.accountType === "trainer" && <CoachOfflinePreparation />}
       {!native && prepareOffline && (context.accountType === "athlete" || context.accountType === "trainer") && <InboxClassesOfflinePreparation />}
       {prepareOffline && context.accountType === "club" && context.activeMembership &&
         (context.activeMembership.role === "owner" || context.activeMembership.role === "reception") && (

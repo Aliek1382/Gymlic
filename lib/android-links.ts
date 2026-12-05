@@ -1,9 +1,10 @@
 import { registerPlugin } from "@capacitor/core";
 
-const SITE_ORIGIN = "https://gymlic-panel.ir";
+export const SITE_ORIGIN = "https://gymlic-panel.ir";
 const PANEL_PATHS = new Set([
-  "/calendar", "/dashboard", "/invitation", "/messages", "/notifications", "/nutrition",
-  "/progress", "/questionnaires", "/settings", "/workout",
+  "/athletes", "/athletes/profile", "/calendar", "/dashboard", "/invitation", "/invoices",
+  "/learning", "/messages", "/notifications", "/nutrition", "/nutrition-programs", "/progress",
+  "/questionnaires", "/settings", "/subscription", "/tickets", "/workout", "/workout-programs",
 ]);
 
 export const AndroidDevice = registerPlugin<{

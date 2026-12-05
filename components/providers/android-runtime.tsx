@@ -35,6 +35,10 @@ export function AndroidRuntime() {
     };
     const listeners = import("@capacitor/app").then(({ App }) => Promise.allSettled([
       App.addListener("backButton", ({ canGoBack }) => {
+        if (document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')) {
+          document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+          return;
+        }
         if (canGoBack) window.history.back();
         else void App.exitApp().catch(() => undefined);
       }),

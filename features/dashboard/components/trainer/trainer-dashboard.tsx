@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
-import { Apple, CheckCircle2, Dumbbell, LineChart, UserPlus, Users, Wallet } from "lucide-react";
+import { Apple, CheckCircle2, ClipboardList, Dumbbell, LineChart, MessageCircle, UserPlus, Users, Wallet } from "lucide-react";
 
 import { toPersianDigits } from "@/lib/persian";
+import { isAndroidApp } from "@/lib/native-session";
+import { Button } from "@/components/ui/button";
 import { NoteList } from "@/features/notes";
 import { PointsWidget } from "@/features/points";
 import { MonthlyEarningsCard } from "@/features/earnings/components/monthly-earnings-card";
@@ -48,15 +50,27 @@ const QUICK_ACTIONS: QuickAction[] = [
   { label: "ثبت درآمد", href: "/earnings", icon: Wallet },
 ];
 
+const ANDROID_ACTIONS: QuickAction[] = [
+  { label: "شاگردها", href: "/athletes", icon: Users },
+  { label: "ساخت برنامه تمرینی", href: "/workout-programs?new=1", icon: Dumbbell },
+  { label: "ساخت برنامه غذایی", href: "/nutrition-programs?new=1", icon: Apple },
+  { label: "پیام‌ها", href: "/messages", icon: MessageCircle },
+  { label: "چک‌این و پرسشنامه‌ها", href: "/questionnaires", icon: ClipboardList },
+  { label: "پیشرفت شاگردها", href: "/progress", icon: LineChart },
+];
+
 export function TrainerDashboard({ trainerName }: { trainerName: string }) {
   const [earningsRange, setEarningsRange] = useState("6");
+  const [expanded, setExpanded] = useState(false);
+  const native = isAndroidApp();
+  const showDetails = !native || expanded;
   const statistics = useTrainerStatistics();
   const activities = useTrainerRecentActivities();
   const draftPlans = useTrainerDraftPlans();
   const isEnabled = useFeatureCheck();
-  const showEarnings = isEnabled("earnings");
+  const showEarnings = showDetails && isEnabled("earnings");
   const earningsSeries = useTrainerEarningsSeries(Number(earningsRange), showEarnings);
-  const quickActions = QUICK_ACTIONS.filter((action) => isEnabled(featureForPath(action.href)));
+  const quickActions = (native ? ANDROID_ACTIONS : QUICK_ACTIONS).filter(action => isEnabled(featureForPath(action.href)));
 
   return (
     <div className="space-y-6">
@@ -65,9 +79,10 @@ export function TrainerDashboard({ trainerName }: { trainerName: string }) {
         subtitle="امروز چه شاگردهایی و چه برنامه‌هایی در انتظار شما هستند را ببینید."
       />
 
-      <TrainerPlanCard />
+      {native && <QuickActions actions={quickActions} prefetch={false} />}
+      {showDetails && <TrainerPlanCard />}
 
-      {isEnabled("points") && <PointsWidget />}
+      {showDetails && isEnabled("points") && <PointsWidget />}
 
       <StatisticsGrid>
         {statistics.isLoading ? (
@@ -123,7 +138,7 @@ export function TrainerDashboard({ trainerName }: { trainerName: string }) {
         )}
       </StatisticsGrid>
 
-      <UpcomingBirthdays />
+      {showDetails && <UpcomingBirthdays />}
 
       {showEarnings && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -159,7 +174,7 @@ export function TrainerDashboard({ trainerName }: { trainerName: string }) {
         <TrainerDraftPlans drafts={draftPlans.data ?? []} />
       )}
 
-      {isEnabled("notes") && (
+      {showDetails && isEnabled("notes") && (
         <NoteList
           athleteId={null}
           title="یادداشت‌های من"
@@ -167,7 +182,11 @@ export function TrainerDashboard({ trainerName }: { trainerName: string }) {
         />
       )}
 
-      <QuickActions actions={quickActions} />
+      {native ? (
+        <Button type="button" variant="outline" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? "بستن جزئیات داشبورد" : "جزئیات داشبورد"}
+        </Button>
+      ) : <QuickActions actions={quickActions} />}
     </div>
   );
 }

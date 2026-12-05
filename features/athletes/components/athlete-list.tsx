@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatPersianDate, toPersianDigits } from "@/lib/persian";
+import { athleteInviteUrl } from "@/lib/invite-share";
 import { EmptyState } from "@/features/dashboard/components/shared/empty-state";
 import { TableCardSkeleton } from "@/features/dashboard/components/shared/dashboard-skeleton";
 import { ATHLETE_SORT_LABEL, type AthleteSortOrder } from "../constants/athletes";
@@ -83,9 +84,9 @@ export function AthleteList() {
   const [sortOrder, setSortOrder] = useState<AthleteSortOrder>("newest");
   // Read only after mount so the server-rendered markup (which has no
   // `window`) matches the client's first render.
-  const [origin, setOrigin] = useState("");
+  const [canShare, setCanShare] = useState(false);
   const [now, setNow] = useState<number | null>(null);
-  useEffect(() => setOrigin(window.location.origin), []);
+  useEffect(() => setCanShare(true), []);
 
   const hasAthletes = (athletes.data?.length ?? 0) > 0;
   const hasPendingInvites = (pendingInvites.data?.length ?? 0) > 0;
@@ -126,6 +127,15 @@ export function AthleteList() {
 
   if (athletes.isLoading || pendingInvites.isLoading) {
     return <TableCardSkeleton />;
+  }
+
+  if (athletes.isError && !athletes.data) {
+    return <Card className="space-y-2 p-4">
+      <p className="text-sm text-muted-foreground">دریافت فهرست ورزشکاران انجام نشد. اتصال اینترنت را بررسی کنید.</p>
+      <Button type="button" size="sm" variant="outline" className="w-fit" onClick={() => {
+        void athletes.refetch();
+      }}>تلاش دوباره</Button>
+    </Card>;
   }
 
   if (!hasAthletes && !hasPendingInvites) {
@@ -261,18 +271,20 @@ export function AthleteList() {
                         size="sm"
                         variant="outline"
                         onClick={async () => {
-                          await navigator.clipboard.writeText(
-                            `${window.location.origin}/join/${invite.code}`
-                          );
-                          toast.success("لینک دعوت کپی شد.");
+                          try {
+                            await navigator.clipboard.writeText(athleteInviteUrl(invite.code));
+                            toast.success("لینک دعوت کپی شد.");
+                          } catch {
+                            toast.error("کپی انجام نشد. از دکمه‌های اشتراک‌گذاری استفاده کنید.");
+                          }
                         }}
                       >
                         <Copy />
                         کپی لینک
                       </Button>
-                      {origin && (
+                      {canShare && (
                         <InviteShareButtons
-                          link={`${origin}/join/${invite.code}`}
+                          link={athleteInviteUrl(invite.code)}
                           phone={invite.phone}
                         />
                       )}

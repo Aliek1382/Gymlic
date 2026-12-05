@@ -1,3 +1,11 @@
+import { SITE_ORIGIN } from "@/lib/android-links";
+import { isAndroidApp } from "@/lib/native-session";
+
+export function athleteInviteUrl(code: string): string {
+  const origin = isAndroidApp() ? SITE_ORIGIN : window.location.origin;
+  return `${origin}/join/${encodeURIComponent(code)}`;
+}
+
 // Iranian numbers arrive in local form ("09xxxxxxxxx"); wa.me needs the full
 // international form with no leading zero.
 export function toInternationalIranPhone(phone: string): string {
