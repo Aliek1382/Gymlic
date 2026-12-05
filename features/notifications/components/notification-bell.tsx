@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Bell, CheckCheck } from "lucide-react";
 
@@ -21,7 +22,14 @@ interface NotificationBellProps {
 }
 
 export function NotificationBell({ userId }: NotificationBellProps) {
-  const { data, isLoading } = useNotifications(userId);
+  const [canPoll, setCanPoll] = useState(false);
+  const { data, isLoading } = useNotifications(userId, canPoll);
+
+  useEffect(() => {
+    // Let dashboard content start loading first. Opening the bell bypasses the delay.
+    const timer = window.setTimeout(() => setCanPoll(true), 1500);
+    return () => window.clearTimeout(timer);
+  }, []);
   const markRead = useMarkNotificationRead(userId);
   const markAllRead = useMarkAllNotificationsRead(userId);
 
@@ -29,7 +37,7 @@ export function NotificationBell({ userId }: NotificationBellProps) {
   const unreadCount = notifications.filter((notification) => !notification.isRead).length;
 
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={open => { if (open) setCanPoll(true); }}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"

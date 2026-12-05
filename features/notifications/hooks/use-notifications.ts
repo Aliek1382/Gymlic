@@ -15,11 +15,11 @@ export function notificationsQueryKey(userId: string | null) {
  * has nothing to push over, so the bell refreshes on a short interval (and on
  * window focus) instead.
  */
-export function useNotifications(userId: string | null) {
+export function useNotifications(userId: string | null, enabled = true) {
   return useQuery({
     queryKey: notificationsQueryKey(userId),
     queryFn: getNotifications,
-    enabled: !!userId,
+    enabled: !!userId && enabled,
     refetchInterval: INBOX_POLL_MS,
   });
 }

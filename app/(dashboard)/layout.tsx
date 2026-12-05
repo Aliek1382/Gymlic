@@ -29,11 +29,11 @@ export default function DashboardLayout({
   const native = isAndroidApp();
 
   useEffect(() => {
-    if (!context?.userId) return;
+    if (!context?.userId || (native && context.accountType !== "athlete")) return;
     // Let the active screen request its data before warming other routes.
     const timer = window.setTimeout(() => setPrepareOffline(true), 2500);
     return () => window.clearTimeout(timer);
-  }, [context?.userId]);
+  }, [context?.userId, context?.accountType, native]);
 
   // The Redirect Rules used to run in a Server Component, before any HTML was
   // sent. Under `output: "export"` the shell is already in the browser by the

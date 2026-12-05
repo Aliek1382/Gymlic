@@ -1,4 +1,5 @@
-import { AuthSplitCard, LoginRedirectGuard } from "@/features/authentication";
+import { AuthSplitCard } from "@/features/authentication/components/auth-split-card";
+import { LoginRedirectGuard } from "@/features/authentication/components/login-redirect-guard";
 
 export const metadata = { title: "ورود | جیم‌لیک" };
 

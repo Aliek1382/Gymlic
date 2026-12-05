@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm, type Resolver } from "react-hook-form";
 import { KeyRound, Loader2, Lock, Mail, MessageSquareText, User } from "lucide-react";
 import { toast } from "sonner";
 
@@ -17,13 +16,19 @@ import { SitePageLinks } from "@/features/site-pages/components/site-page-links"
 import { useSignInWithPassword, useVerifyLoginCode } from "../hooks/use-sign-in-with-password";
 import { resendLoginCode, type TwoFactorChallenge } from "../services/auth-service";
 import { useSignUpWithPassword } from "../hooks/use-sign-up-with-password";
-import {
-  loginSchema,
-  signUpSchema,
-  type LoginFormValues,
-  type SignUpFormValues,
-} from "../validators/auth-schemas";
+import type { LoginFormValues, SignUpFormValues } from "../validators/auth-schemas";
 import { AuthIllustration } from "./auth-illustration";
+
+// Keep the validation library out of the initial login screen bundle.
+const resolveLogin: Resolver<LoginFormValues> = async (...args) => {
+  const { resolveLoginSubmission } = await import("../validators/auth-submission-resolvers");
+  return resolveLoginSubmission(...args);
+};
+
+const resolveSignup: Resolver<SignUpFormValues> = async (...args) => {
+  const { resolveSignupSubmission } = await import("../validators/auth-submission-resolvers");
+  return resolveSignupSubmission(...args);
+};
 
 type Mode = "login" | "signup";
 
@@ -75,7 +80,7 @@ function LoginPanel({ onSwitchToSignUp }: { onSwitchToSignUp: () => void }) {
   const [challenge, setChallenge] = useState<TwoFactorChallenge | null>(null);
 
   const form = useForm<LoginFormValues>({
-    resolver: zodResolver(loginSchema),
+    resolver: resolveLogin,
     defaultValues: { email: "", password: "" },
   });
 
@@ -113,6 +118,7 @@ function LoginPanel({ onSwitchToSignUp }: { onSwitchToSignUp: () => void }) {
             <Mail className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               id="login-email"
+              autoComplete="username"
               dir="ltr"
               type="email"
               placeholder="name@gymlic.com"
@@ -133,6 +139,7 @@ function LoginPanel({ onSwitchToSignUp }: { onSwitchToSignUp: () => void }) {
             <KeyRound className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               id="login-password"
+              autoComplete="current-password"
               dir="ltr"
               type="password"
               placeholder="••••••••"
@@ -288,7 +295,7 @@ function SignUpForm({ onSwitchToLogin }: { onSwitchToLogin: () => void }) {
   const signUp = useSignUpWithPassword();
 
   const form = useForm<SignUpFormValues>({
-    resolver: zodResolver(signUpSchema),
+    resolver: resolveSignup,
     defaultValues: { name: "", email: "", password: "" },
   });
 
@@ -327,6 +334,7 @@ function SignUpForm({ onSwitchToLogin }: { onSwitchToLogin: () => void }) {
             <User className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               id="signup-name"
+              autoComplete="name"
               placeholder="نام شما"
               className="pr-10 text-center"
               {...form.register("name")}
@@ -345,6 +353,7 @@ function SignUpForm({ onSwitchToLogin }: { onSwitchToLogin: () => void }) {
             <Mail className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               id="signup-email"
+              autoComplete="email"
               dir="ltr"
               type="email"
               placeholder="name@company.com"
@@ -365,6 +374,7 @@ function SignUpForm({ onSwitchToLogin }: { onSwitchToLogin: () => void }) {
             <KeyRound className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               id="signup-password"
+              autoComplete="new-password"
               dir="ltr"
               type="password"
               placeholder="••••••••"
