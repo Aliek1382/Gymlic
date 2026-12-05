@@ -1,6 +1,6 @@
-import Link from "next/link";
-import { Button } from "@/components/ui/button";
-import { AddAthleteDialog, AthleteList } from "@/features/athletes";
+import { CoachOfflineLink } from "@/components/pwa/coach-offline-preparation";
+import { AddAthleteDialog } from "@/features/athletes/components/add-athlete-dialog";
+import { AthleteList } from "@/features/athletes/components/athlete-list";
 import { RoleGate } from "@/features/authentication/components/role-gate";
 
 export const metadata = { title: "ورزشکاران | جیم‌لیک" };
@@ -18,7 +18,7 @@ export default function AthletesPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button asChild variant="outline"><Link href="/athletes/offline/">شاگردان آفلاین</Link></Button>
+            <CoachOfflineLink />
             <AddAthleteDialog />
           </div>
         </div>

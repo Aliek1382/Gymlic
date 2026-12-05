@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Check, Copy, Loader2, UserPlus } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { InviteShareButtons } from "@/components/ui/invite-share-buttons";
+import { athleteInviteUrl } from "@/lib/invite-share";
 import { Label } from "@/components/ui/label";
 import { showPlanLimitError } from "@/features/trainer-billing/utils/plan-limit-toast";
 import { useCreateAthleteInvite } from "../hooks/use-create-athlete-invite";
@@ -54,7 +56,7 @@ export function AddAthleteDialog() {
         heightCm: values.heightCm ? Number(values.heightCm) : null,
         weightKg: values.weightKg ? Number(values.weightKg) : null,
       });
-      setInviteLink(`${window.location.origin}/join/${code}`);
+      setInviteLink(athleteInviteUrl(code));
       setInvitedPhone(values.phone ? values.phone : null);
     } catch (error) {
       showPlanLimitError(error, "افزودن ورزشکار با خطا مواجه شد.", trainerClub.data
@@ -65,9 +67,13 @@ export function AddAthleteDialog() {
 
   async function copyLink() {
     if (!inviteLink) return;
-    await navigator.clipboard.writeText(inviteLink);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(inviteLink);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("کپی انجام نشد. از دکمه‌های اشتراک‌گذاری استفاده کنید.");
+    }
   }
 
   function handleOpenChange(next: boolean) {

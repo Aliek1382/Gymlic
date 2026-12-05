@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { RouteLoading } from "@/components/layout/route-loading";
+import { isAndroidApp } from "@/lib/native-session";
 import { useAuthContext } from "../hooks/use-auth-context";
 import { AuthShell } from "./auth-shell";
 import { CreateClubForm } from "./create-club-form";
@@ -28,7 +29,7 @@ export function ChooseRolePage() {
     }
     // Role already chosen — send the user to the next appropriate step
     // instead of letting them pick again (Redirect Rules #7).
-    if (context.accountType === "club" && !context.activeMembership) {
+    if (context.accountType === "club" && !context.activeMembership && !isAndroidApp()) {
       router.replace("/create-club");
       return;
     }
@@ -54,6 +55,7 @@ export function ChooseRolePage() {
 export function CreateClubPage() {
   const router = useRouter();
   const { data: context, isPending } = useAuthContext();
+  const clubInApp = context?.accountType === "club" && isAndroidApp();
 
   useEffect(() => {
     if (isPending) return;
@@ -65,10 +67,10 @@ export function CreateClubPage() {
       router.replace("/choose-role");
       return;
     }
-    if (context.activeMembership) router.replace("/dashboard");
-  }, [context, isPending, router]);
+    if (context.activeMembership || clubInApp) router.replace("/dashboard");
+  }, [clubInApp, context, isPending, router]);
 
-  if (isPending || !context || !context.accountType || context.activeMembership) {
+  if (isPending || !context || !context.accountType || context.activeMembership || clubInApp) {
     return <RouteLoading />;
   }
 

@@ -1,15 +1,19 @@
 "use client";
 
+import { useState } from "react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Phone } from "lucide-react";
+import { MessageCircle, Phone, Ruler } from "lucide-react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatAge, formatPersianDate } from "@/lib/persian";
 import { NoteList } from "@/features/notes";
 import { SessionPackagesPanel } from "@/features/session-packages";
-import { ProgressPageContent } from "@/features/progress/components/progress-page-content";
+import { isAndroidApp } from "@/lib/native-session";
 import { useFeatureCheck } from "@/features/site-settings";
 import { useAthleteProfile } from "../hooks/use-athlete-profile";
 import { useRemoveAthlete } from "../hooks/use-remove-athlete";
@@ -18,11 +22,18 @@ import { AthleteProfileNote } from "./athlete-profile-note";
 import { PlanDialog } from "./plan-dialog";
 import { RemoveAthleteButton } from "./remove-athlete-button";
 
+const ProgressPageContent = dynamic(() => import("@/features/progress/components/progress-page-content").then(m => m.ProgressPageContent), {
+  ssr: false,
+  loading: () => <Skeleton className="h-28 w-full rounded-2xl" />,
+});
+
 export function AthleteProfileContent({ athleteId }: { athleteId: string }) {
   const profile = useAthleteProfile(athleteId);
   const removeAthlete = useRemoveAthlete();
   const router = useRouter();
   const isEnabled = useFeatureCheck();
+  const native = isAndroidApp();
+  const [showProgress, setShowProgress] = useState(false);
 
   if (profile.isLoading) {
     return (
@@ -85,6 +96,9 @@ export function AthleteProfileContent({ athleteId }: { athleteId: string }) {
                 athleteName={athlete.name}
               />
             )}
+            {native && isEnabled("messages") && <Button asChild variant="outline" size="sm">
+              <Link href={`/messages?with=${encodeURIComponent(athleteId)}`} prefetch={false}><MessageCircle /> پیام به شاگرد</Link>
+            </Button>}
             <RemoveAthleteButton
               athleteName={athlete.name}
               description="این ورزشکار از لیست شما حذف می‌شود. برنامه‌های قبلی او حذف نخواهند شد."
@@ -113,7 +127,12 @@ export function AthleteProfileContent({ athleteId }: { athleteId: string }) {
         />
       )}
 
-      {isEnabled("progress") && <ProgressPageContent athleteId={athleteId} />}
+      {isEnabled("progress") && <>
+        {native && <Button type="button" variant="outline" onClick={() => setShowProgress(!showProgress)} aria-expanded={showProgress}>
+          <Ruler /> {showProgress ? "بستن پیشرفت شاگرد" : "مشاهدهٔ پیشرفت شاگرد"}
+        </Button>}
+        {(!native || showProgress) && <ProgressPageContent athleteId={athleteId} />}
+      </>}
     </div>
   );
 }

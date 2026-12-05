@@ -40,6 +40,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PlanDialog } from "./plan-dialog";
 import { formatPersianDate, toPersianDigits } from "@/lib/persian";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { cn } from "@/lib/utils";
@@ -102,6 +103,7 @@ export function PlanBrowser({
   const athletes = useAthletes();
   const searchParams = useSearchParams();
   const requestedAthleteId = searchParams.get("athlete");
+  const creatingPlan = searchParams.get("new") === "1";
   const requestedPlanId = searchParams.get("plan");
   const linkedAthlete = athletes.data?.find(athlete => athlete.id === requestedAthleteId);
   const [search, setSearch] = useState("");
@@ -243,13 +245,23 @@ export function PlanBrowser({
   if (selectedAthlete) {
     return (
       <div className="space-y-4">
-        <Button variant="outline" size="sm" onClick={() => {
-          clearPlanLink(true);
-          setSelectedAthlete(null);
-        }}>
-          <ChevronLeft />
-          بازگشت به لیست ورزشکاران
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={() => {
+            clearPlanLink(true);
+            setSelectedAthlete(null);
+          }}>
+            <ChevronLeft />
+            بازگشت به لیست ورزشکاران
+          </Button>
+          <PlanDialog
+            key={selectedAthlete.id}
+            kind={kind}
+            target={{ athleteId: selectedAthlete.id }}
+            athleteName={selectedAthlete.name}
+            initialOpen={creatingPlan}
+            label="ساخت برنامه جدید"
+          />
+        </div>
 
         {linkedAthlete && requestedPlanId && plans.isSuccess && !linkedPlan && (
           <p role="status" className="text-sm text-muted-foreground">برنامهٔ این اعلان در دسترس نیست. برنامه‌های موجود ورزشکار در ادامه آمده‌اند.</p>
@@ -425,6 +437,7 @@ export function PlanBrowser({
           {editingPlan && (
             <DialogContent
               className={cn(
+                "max-h-[calc(100dvh-1rem)] grid-cols-[minmax(0,1fr)] overflow-x-hidden overscroll-contain p-4 sm:max-h-[85vh] sm:p-6",
                 editBuilderMode === "structured" && "sm:max-w-2xl",
                 // The meal cards need the width more than the gutter on a phone.
                 kind === "nutrition" && editBuilderMode === "structured" && "p-4 sm:p-6"
